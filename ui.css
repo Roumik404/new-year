@@ -1,0 +1,111 @@
+/* Shared by the form and the greeting: the night, and one style of button */
+:root {
+  --night-top: #1a2c48;
+  --night: #0a1630;
+  --night-deep: #02050d;
+  --gold: #ffd782;
+  --cream: #fff0dc;
+  --glass: rgba(10, 18, 36, 0.62);
+  --line: rgba(255, 215, 130, 0.35);
+  --line-strong: rgba(255, 215, 130, 0.75);
+  --serif: 'Cormorant Garamond', 'Noto Serif Bengali', Georgia, serif;
+  --script: 'Dancing Script', 'Galada', cursive;
+  --sans: 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+  --settle: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* the same sky the canvases paint, so nothing shows between scenes */
+.night-sky {
+  background: var(--night-deep) radial-gradient(circle at 50% 43%, #1a2c48 0, #0a1630 36vmax, #02050d 72vmax) no-repeat;
+}
+
+.btn,
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  min-width: 44px;
+  padding: 10px 28px;
+  border: 1px solid rgba(255, 216, 130, 0.6);
+  border-radius: 999px;
+  background: var(--glass);
+  color: #fff0c8;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.3s ease;
+}
+
+.ctrl-btn {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-color: var(--line);
+  color: #f8e3a3;
+}
+
+.btn.primary { background: linear-gradient(180deg, #ffe2a0, #e0a64d); border-color: #ffe7b0; color: #231505; }
+
+@media (hover: hover) {
+  .btn:hover:not(:disabled),
+  .ctrl-btn:hover:not(:disabled) {
+    background-color: rgba(255, 200, 95, 0.2);
+    border-color: var(--line-strong);
+    transform: translateY(-1px);
+  }
+  .btn.primary:hover:not(:disabled) { background: linear-gradient(180deg, #ffebba, #ecb45c); }
+}
+
+.btn:active:not(:disabled),
+.ctrl-btn:active:not(:disabled) { transform: scale(0.95); }
+
+.btn:disabled,
+.ctrl-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+:focus-visible { outline: 2px solid #fff3cf; outline-offset: 3px; }
+
+.ctrl-btn svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+[hidden] { display: none !important; }
+
+/* blurring a moving picture is costly, so weak phones get a solid pane instead */
+.weak .btn:not(.primary),
+.weak .ctrl-btn { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: rgba(10, 18, 36, 0.8); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.25s !important; }
+}

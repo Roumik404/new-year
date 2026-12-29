@@ -1,0 +1,3 @@
+# Short address for greetings. /g/ with a slash must still find its styles and sounds.
+/g    /greeting.html  200
+/g/*  /:splat         200

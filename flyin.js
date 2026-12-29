@@ -7,6 +7,7 @@ window.createFlyIn = function () {
   const rand = (a, b) => a + Math.random() * (b - a);
   const clamp = (v) => Math.max(0, Math.min(1, v));
   const many = (n, make) => Array.from({ length: n }, (_, i) => make(i));
+  const speed = window.Lights.speed;
 
   // ONE CITY for the flight and the landed scene, so no building ever vanishes.
   const house = (X, d, w, h) => ({ X, d, w, h, lit: rand(0.05, 0.8), windows: many(14, () => [rand(0.1, 0.82), rand(0.1, 0.85)]) });
@@ -31,15 +32,18 @@ window.createFlyIn = function () {
     houses.push(block);
   }
   houses.sort((a, b) => b.d - a.d);
-  const streetLamps = many(2600, (i) => {
+  // lamps and ripples are kept in a few groups of equal brightness, so each group is one brush stroke
+  const LEVELS = 6;
+  const streetLamps = many(LEVELS, (n) => ({ a: 0.3 + 0.55 * (n + 0.5) / LEVELS, at: [] }));
+  for (let i = 0; i < 2600; i++) {
     const d = rand(-6.8, 20);
     // every fifth lamp lines the riverfront
-    return { X: i % 5 ? bankX(d) : (i % 2 ? 0.55 : -0.55), d, a: rand(0.3, 0.85) };
-  });
+    streetLamps[i % LEVELS].at.push(i % 5 ? bankX(d) : (i % 2 ? 0.55 : -0.55), d);
+  }
+  const ripples = many(LEVELS * 2, (n) => ({ p: n / (LEVELS * 2) * 6.28, at: many(43, () => ({ x: rand(-0.5, 0.5), d: rand(-6, 8), w: rand(0.015, 0.06) })) }));
   const diyas = many(130, () => ({ x: rand(-0.48, 0.48), d: Math.pow(8, rand(-0.3, 0.9)), lit: rand(0.05, 0.9) }));
   const lanterns = many(34, () => ({ x: rand(-0.8, 0.8), d: Math.pow(8, rand(-0.1, 0.95)), y: rand(0.08, 0.6) }));
   const mist = many(46, () => ({ x: rand(-1, 1), d: Math.pow(8, rand(0.15, 1)), y: rand(0.45, 1.25), r: rand(0.35, 0.8) }));
-  const ripples = many(520, () => ({ x: rand(-0.5, 0.5), d: rand(-6, 8), w: rand(0.015, 0.06), p: rand(0, 6.28) }));
   const stars = many(90, () => [Math.random(), Math.random()]);
 
   function blob(inner, outer) {
@@ -64,32 +68,62 @@ window.createFlyIn = function () {
     };
   }
 
+  // Windows waiting to be painted, grouped by how far they have woken up. One fill per group
+  // instead of one per window; a nearer house paints over them, so flush before that matters.
+  const GLOW = 4;
+  const waiting = many(GLOW, () => []);
+  function paintWindows(g, alpha) {
+    g.fillStyle = '#ffc56a';
+    for (let n = 0; n < GLOW; n++) {
+      const list = waiting[n];
+      if (!list.length) continue;
+      g.globalAlpha = alpha * 0.85 * (n + 1) / GLOW;
+      g.beginPath();
+      for (let i = 0; i < list.length; i += 4) g.rect(list[i], list[i + 1], list[i + 2], list[i + 3]);
+      g.fill();
+      list.length = 0;
+    }
+  }
+
   // houses on both banks, windows waking one by one
   function city(g, t, alpha, view) {
     const { W, H, horizonY } = view;
     const { z, height, hz } = camera(t, H, horizonY);
+    const still = t === 1; // the landed picture is painted once, in full detail
+    let layer = 0;
     for (const b of houses) {
-      if (b.d + z < 0.14) continue;
-      const k = 1 / (b.d + z), x = W / 2 + b.X * W * k, y = hz + height * k, w = b.w * W * k, h = b.h * H * k;
-      if (x + w < 0 || x - w > W || y - h > H) continue;
+      const depth = b.d + z;
+      if (depth < 0.14) continue;
+      const k = 1 / depth, x = W / 2 + b.X * W * k, w = b.w * W * k;
+      if (x + w < 0 || x - w > W) continue;
+      const y = hz + height * k, h = b.h * H * k;
+      if (y - h > H) continue;
+      // houses are sorted far to near: paint what has gathered each time we come clearly closer
+      if (still || depth < layer * 0.9) { paintWindows(g, alpha); layer = depth; }
+      if (!layer) layer = depth;
       g.globalAlpha = alpha;
       g.fillStyle = b.d > 2.5 ? '#111c36' : '#0a1122';
       g.fillRect(x - w / 2, y - h, w, h);
       if (height > b.h * H) {                          // roofs, visible only from above
-        const k2 = 1 / (b.d + z + 0.22), x2 = W / 2 + b.X * W * k2, y2 = hz + (height - b.h * H) * k2, w2 = b.w * W * k2;
+        const k2 = 1 / (depth + 0.22), x2 = W / 2 + b.X * W * k2, y2 = hz + (height - b.h * H) * k2, w2 = b.w * W * k2;
         g.fillStyle = '#1b2a4c';
-        g.beginPath();
-        g.moveTo(x - w / 2, y - h); g.lineTo(x + w / 2, y - h);
-        g.lineTo(x2 + w2 / 2, y2); g.lineTo(x2 - w2 / 2, y2);
-        g.closePath(); g.fill();
+        if (w < 7) g.fillRect(x - w / 2, y2, w, y - h - y2); // too small to see the slant
+        else {
+          g.beginPath();
+          g.moveTo(x - w / 2, y - h); g.lineTo(x + w / 2, y - h);
+          g.lineTo(x2 + w2 / 2, y2); g.lineTo(x2 - w2 / 2, y2);
+          g.closePath(); g.fill();
+        }
       }
       const on = clamp((t - b.lit) * 5);
       if (!on) continue;
-      g.globalAlpha = alpha * on * 0.85;
-      g.fillStyle = '#ffc56a';
-      const pw = Math.max(1, Math.min(3, w * 0.08)), ph = Math.max(1, Math.min(3.5, h * 0.08));
-      for (const [wx, wy] of b.windows) g.fillRect(x - w / 2 + wx * w, y - h + wy * h, pw, ph);
+      const list = waiting[Math.min(GLOW - 1, Math.floor(on * GLOW))];
+      // a house a few pixels wide cannot show every window: paint fewer, equally bright in total
+      const step = still ? 1 : w < 5 ? (speed.weak ? 4 : 3) : w < 12 || speed.weak ? 2 : 1;
+      const pw = Math.max(1, Math.min(3, w * 0.08)) * step, ph = Math.max(1, Math.min(3.5, h * 0.08));
+      for (let i = 0; i < b.windows.length; i += step) list.push(x - w / 2 + b.windows[i][0] * w, y - h + b.windows[i][1] * h, pw, ph);
     }
+    paintWindows(g, alpha);
     g.globalAlpha = 1;
   }
 
@@ -102,7 +136,7 @@ window.createFlyIn = function () {
       return d + z < 0.14 ? null : [W / 2 + x * W * s, hz + (height - y * H) * s, s];
     };
     const glow = (img, x, y, size, a) => {
-      if (a <= 0.01) return;
+      if (a <= 0.001 || x + size < 0 || x - size > W || y + size < 0 || y - size > H) return;
       ctx.globalAlpha = alpha * Math.min(1, a);
       ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
     };
@@ -117,7 +151,9 @@ window.createFlyIn = function () {
     ctx.fillStyle = water; ctx.fillRect(0, hz, W, H - hz);
 
     ctx.fillStyle = '#ffe6c4';
-    for (const [x, y] of stars) ctx.fillRect(x * W, y * hz, 1.3, 1.3);
+    ctx.beginPath();
+    for (const [x, y] of stars) ctx.rect(x * W, y * hz, 1.3, 1.3);
+    ctx.fill();
     if (moon) ctx.drawImage(moon.canvas, moon.x - moon.pad, moon.y - moon.pad + (hz - horizonY) * 0.08, moon.pad * 2, moon.pad * 2);
 
     // river banks meet at the vanishing point
@@ -133,23 +169,39 @@ window.createFlyIn = function () {
     }
 
     // moonlight catching the ripples, so the water rushes past underneath
-    ctx.fillStyle = '#8fa9d8';
-    for (const r of ripples) {
-      const p = put(r.x, 0, r.d);
-      if (!p || p[1] > H || height < H * 0.04) continue;
-      ctx.globalAlpha = alpha * (0.12 + 0.3 * Math.max(0, Math.sin(clock * 2 + r.p))) * (1 - Math.abs(r.x));
-      ctx.fillRect(p[0] - r.w * W * p[2] / 2, p[1], r.w * W * p[2], Math.min(3, 0.6 + p[2]));
+    if (height >= H * 0.04) {
+      ctx.fillStyle = '#8fa9d8';
+      for (const group of ripples) {
+        ctx.globalAlpha = alpha * (0.12 + 0.3 * Math.max(0, Math.sin(clock * 2 + group.p))) * 0.75;
+        ctx.beginPath();
+        for (const r of group.at) {
+          if (r.d + z < 0.14) continue;
+          const s = 1 / (r.d + z), y = hz + height * s;
+          if (y > H) continue;
+          ctx.rect(W / 2 + (r.x - r.w / 2) * W * s, y, r.w * W * s, Math.min(3, 0.6 + s));
+        }
+        ctx.fill();
+      }
     }
 
-    ctx.fillStyle = '#ffbe62';
     const airborne = clamp(height / (H * 0.3));
-    for (const l of streetLamps) {
-      if (l.d + z < 0.14) continue;
-      const k = 1 / (l.d + z), x = W / 2 + l.X * W * k, y = hz + height * k;
-      if (x < 0 || x > W || y > H) continue;
-      const size = Math.max(1, Math.min(3, 1 + k * 4));
-      ctx.globalAlpha = alpha * l.a * airborne;
-      ctx.fillRect(x, y, size, size);
+    if (airborne > 0.01) {
+      ctx.fillStyle = '#ffbe62';
+      for (const group of streetLamps) {
+        ctx.globalAlpha = alpha * group.a * airborne;
+        ctx.beginPath();
+        for (let i = 0; i < group.at.length; i += 2) {
+          const depth = group.at[i + 1] + z;
+          if (depth < 0.14) continue;
+          const k = 1 / depth, x = W / 2 + group.at[i] * W * k;
+          if (x < 0 || x > W) continue;
+          const y = hz + height * k;
+          if (y > H) continue;
+          const size = Math.max(1, Math.min(3, 1 + k * 4));
+          ctx.rect(x, y, size, size);
+        }
+        ctx.fill();
+      }
     }
     city(ctx, t, alpha, view);
 
@@ -169,7 +221,7 @@ window.createFlyIn = function () {
     for (const d of diyas) {
       const p = put(d.x, 0, d.d);
       if (!p) continue;
-      const size = Math.min(60, 4 + W * 0.04 * p[2]), a = clamp((t - d.lit) * 6) * clamp(height / (H * 0.3)); // gone before they can bunch up at the horizon
+      const size = Math.min(60, 4 + W * 0.04 * p[2]), a = clamp((t - d.lit) * 6) * airborne; // gone before they can bunch up at the horizon
       glow(lamp, p[0], p[1], size, a);
       glow(lamp, p[0], p[1] + size * 0.45, size * 0.5, a * 0.35);
     }

@@ -2,109 +2,130 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a1630" />
   <title>Happy New Year 2027</title>
+  <meta name="description" content="A little night over the Hooghly, made just for you." />
+  <meta property="og:title" content="Someone made you a little night" />
+  <meta property="og:description" content="Open it with the sound on. Happy New Year 2027." />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Lobster&family=Playfair+Display:ital,wght@1,900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- "print" first, so a slow font server never delays the page -->
+  <link id="fonts" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Dancing+Script:wght@600&family=Galada&family=Inter:wght@400;500;600&family=Lobster&family=Noto+Serif+Bengali:wght@500&family=Playfair+Display:ital,wght@1,900&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="ui.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <!-- Scene 1: Fireworks over Howrah Bridge -->
-  <canvas id="canvas"></canvas>
+<body class="night-sky">
+  <!-- tallest the screen gets: a hiding address bar does not change it, so the scene never rebuilds -->
+  <div id="tallest" aria-hidden="true"></div>
 
-  <div id="controls" class="controls">
-    <button id="replayBtn" class="ctrl-btn" type="button" aria-label="Replay the show" title="Replay">
+  <!-- Three pictures, cross-faded. Only the ones on screen are drawn. -->
+  <canvas id="introCanvas" class="layer" aria-hidden="true"></canvas>
+  <canvas id="canvas" class="layer" role="img" aria-label="Fireworks over Howrah Bridge. Tap the sky to launch one."></canvas>
+  <canvas id="bouquetCanvas" class="layer" aria-hidden="true"></canvas>
+
+  <!-- One set of controls for every scene -->
+  <nav id="controls" class="controls" aria-label="Controls">
+    <button id="backBtn" class="ctrl-btn" type="button" aria-label="Back" title="Back">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <button id="replayBtn" class="ctrl-btn" type="button" aria-label="Replay" title="Replay">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg>
     </button>
-    <button id="launchBtn" class="ctrl-btn" type="button" aria-label="Launch a firework" title="Launch a firework">
+    <button id="launchBtn" class="ctrl-btn" type="button" aria-label="Launch a firework" title="Launch a firework" disabled>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3.2 3.2M15.2 15.2l3.2 3.2M5.6 18.4l3.2-3.2M15.2 8.8l3.2-3.2"/></svg>
     </button>
     <button id="soundBtn" class="ctrl-btn" type="button" aria-label="Turn sound off" title="Sound">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>
     </button>
-  </div>
+  </nav>
 
-  <!-- Entry page -->
-  <div id="welcomeOverlay" class="welcome-overlay">
-    <canvas id="introCanvas" aria-hidden="true"></canvas>
-    <div class="intro-content">
-      <p class="intro-eyebrow">A little night, made for</p>
-      <h1 id="introName" class="intro-name"></h1>
-      <div class="intro-space"></div>
-      <p class="intro-title">Happy New Year 2027</p>
-      <button id="startBtn" class="welcome-btn" type="button">Open your night</button>
-      <p class="intro-hint">Best with sound on</p>
-    </div>
-  </div>
+  <!-- Tap to begin: only when the landing page is switched off -->
+  <section id="gate" class="stage gate" aria-label="Tap to begin">
+    <p id="gateLine" class="intro-eyebrow">A little night, made for</p>
+    <h1 id="gateName" class="intro-name"></h1>
+    <button id="gateBtn" class="btn glow" type="button">Tap to begin</button>
+    <p class="intro-hint">Best with sound on</p>
+  </section>
 
-  <p id="skyCaption" class="sky-caption" aria-live="polite"></p>
-
-  <div id="srGreeting" class="sr-only" aria-live="polite"></div>
-
-  <div id="tapHint" class="tap-hint">Tap anywhere in the sky to launch fireworks</div>
-
-  <!-- Gift box prompt (fades in after greeting falls and sky calms) -->
-  <button id="giftPrompt" class="gift-prompt" type="button" aria-label="Open a special gift">
-    <span class="gift-orb" aria-hidden="true">
-      <svg viewBox="0 0 48 48">
-        <g class="petals"><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(0 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(30 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(60 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(90 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(120 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(150 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(180 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(210 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(240 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(270 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(300 24 24)"/><ellipse cx="24" cy="10" rx="3.6" ry="8.5" transform="rotate(330 24 24)"/></g>
-        <circle cx="24" cy="24" r="8.5"/>
-      </svg>
-    </span>
-    <span class="gift-label">A little gift for you</span>
-  </button>
-
-  <!-- Scene 2: Particle Sunflower Bouquet & Letter -->
-  <section id="giftScene" class="gift-scene" aria-hidden="true">
-    <canvas id="bouquetCanvas"></canvas>
-
-    <div class="controls visible gift-controls">
-      <button id="backToFireworksBtn" class="ctrl-btn" type="button" aria-label="Back to fireworks" title="Back to fireworks">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
-      <button id="replayBouquetBtn" class="ctrl-btn" type="button" aria-label="Replay bouquet" title="Replay bouquet">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg>
-      </button>
-      <button id="giftSoundBtn" class="ctrl-btn" type="button" aria-label="Turn sound off" title="Sound">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>
-      </button>
-    </div>
-
-    <p id="bouquetCaption" class="bouquet-caption" aria-live="polite"></p>
-
-    <!-- Envelope trigger -->
-    <button id="envelopeBtn" class="envelope-btn" type="button" aria-label="Open the letter">
-      <span class="envelope-visual" aria-hidden="true">
-        <span class="env-back"></span>
-        <span class="env-paper"></span>
-        <span class="env-front"></span>
-        <span class="env-flap"></span>
-        <span class="env-seal"></span>
-      </span>
-      <span class="envelope-hint">Tap to open</span>
-    </button>
-
-    <!-- Cream paper letter overlay (scrollable on 360px phones) -->
-    <div id="letterOverlay" class="letter-overlay" role="dialog" aria-modal="true" aria-labelledby="letterGreeting" aria-hidden="true">
-      <button id="closeLetterBtn" class="ctrl-btn letter-close" type="button" aria-label="Close letter" title="Close">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-      <div class="letter-card">
-        <div class="letter-scroll">
-          <div class="letter-ornament" aria-hidden="true">&#10086;</div>
-          <p id="letterDate" class="letter-date"></p>
-          <h2 id="letterGreeting" class="letter-greeting"></h2>
-          <div id="letterBody" class="letter-body"></div>
-          <p id="letterSignoff" class="letter-signoff"></p>
-        </div>
+  <!-- Scene 1: the present -->
+  <section id="landing" class="stage landing" aria-label="A present for you">
+    <p class="intro-eyebrow">A little night, made for</p>
+    <h1 id="introName" class="intro-name"></h1>
+    <div class="intro-space"></div>
+    <p class="intro-title">Happy New Year 2027</p>
+    <div class="intro-foot">
+      <div class="intro-ask">
+        <button id="startBtn" class="btn glow" type="button">Untie the ribbon</button>
+        <p class="intro-hint">Best with sound on</p>
       </div>
+      <p id="introFrom" class="intro-from"></p>
     </div>
   </section>
 
+  <!-- Scene 2: the flight, Howrah Bridge and the fireworks -->
+  <section id="bridgeStage" class="stage bridge" aria-label="One night on the Hooghly">
+    <p id="skyCaption" class="sky-caption" aria-live="polite"></p>
+    <div id="srGreeting" class="sr-only" aria-live="polite"></div>
+    <p id="tapHint" class="tap-hint">Tap the sky to launch fireworks</p>
+    <button id="giftPrompt" class="gift-prompt" type="button">
+      <span class="gift-orb" aria-hidden="true">
+        <canvas id="giftIcon" width="56" height="56"></canvas>
+        <svg id="letterIcon" viewBox="0 0 48 48" hidden><rect x="6" y="12" width="36" height="25" rx="2.5"/><path d="M6.5 13.5L24 27l17.5-13.5"/><circle cx="24" cy="26" r="3.6"/></svg>
+      </span>
+      <span id="giftLabel" class="gift-label">A little gift for you</span>
+    </button>
+  </section>
+
+  <!-- Scene 3: the bouquet -->
+  <section id="bouquetStage" class="stage bouquet" aria-label="A bouquet for you">
+    <p id="bouquetCaption" class="bouquet-caption" aria-live="polite"></p>
+    <button id="nextBtn" class="btn next-btn" type="button">Next</button>
+  </section>
+
+  <!-- Scene 4: the envelope and the letter -->
+  <section id="letterStage" class="stage letter" aria-label="A letter for you">
+    <p id="letterTease" class="letter-tease">one last thing&hellip;</p>
+    <button id="envelopeBtn" class="envelope-btn" type="button" aria-label="Open the letter">
+      <span class="envelope" aria-hidden="true">
+        <span class="env-back"></span>
+        <span class="env-paper"></span>
+        <span class="env-front"></span>
+        <span id="envName" class="env-name"></span>
+        <span class="env-flap"></span>
+        <span class="env-seal">27</span>
+      </span>
+    </button>
+    <p class="envelope-hint" aria-hidden="true">Tap to open</p>
+  </section>
+
+  <div id="letterOverlay" class="letter-overlay" role="dialog" aria-modal="true" aria-labelledby="letterGreeting">
+    <button id="closeLetterBtn" class="ctrl-btn letter-close" type="button" aria-label="Close the letter" title="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="letter-card">
+      <div id="letterScroll" class="letter-scroll" tabindex="0" role="document">
+        <div class="letter-ornament" aria-hidden="true">&#10086;</div>
+        <p id="letterDate" class="letter-date"></p>
+        <h2 id="letterGreeting" class="letter-greeting"></h2>
+        <div id="letterBody" class="letter-body"></div>
+        <p id="letterSignoff" class="letter-signoff"></p>
+      </div>
+    </div>
+  </div>
+
+  <noscript><p class="noscript">This greeting is drawn live, so it needs JavaScript switched on.</p></noscript>
+
+  <script src="link.js"></script>
+  <script src="lights.js"></script>
+  <script src="flowers.js"></script>
+  <script src="audio.js"></script>
   <script src="intro.js"></script>
   <script src="bouquet.js"></script>
   <script src="flyin.js"></script>
+  <script src="bridge.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

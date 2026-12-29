@@ -2,153 +2,130 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>New Year 2027 — Personal Link Maker</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 20px;
-      background: radial-gradient(ellipse at top, #1a2c48 0%, #0a1630 55%, #02050d 100%);
-      color: #fff0dc;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-    .card {
-      width: 100%;
-      max-width: 520px;
-      background: rgba(10, 18, 36, 0.85);
-      border: 1px solid rgba(255, 215, 130, 0.35);
-      border-radius: 14px;
-      padding: 24px;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-    }
-    h1 { font-size: 22px; color: #ffe4a3; margin-bottom: 6px; text-align: center; }
-    p.sub { font-size: 13px; color: rgba(255, 240, 220, 0.72); margin-bottom: 20px; text-align: center; }
-    .choices { display: flex; gap: 12px; }
-    .form-wrap { display: none; margin-top: 18px; border-top: 1px solid rgba(255, 215, 130, 0.2); padding-top: 14px; }
-    .form-wrap.open { display: block; }
-    label { display: block; font-size: 13px; margin: 12px 0 5px; color: #ffd99a; }
-    input, textarea {
-      width: 100%;
-      padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 215, 130, 0.3);
-      background: rgba(2, 5, 13, 0.7);
-      color: #fff;
-      font-size: 14px;
-      font-family: inherit;
-    }
-    textarea { min-height: 130px; resize: vertical; line-height: 1.5; }
-    .row { display: flex; gap: 10px; margin-top: 16px; }
-    button, a.btn {
-      flex: 1;
-      text-align: center;
-      text-decoration: none;
-      padding: 11px 14px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 215, 130, 0.6);
-      background: rgba(255, 200, 95, 0.16);
-      color: #fff0c8;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button.primary, a.btn.primary { background: #d9a04a; color: #161006; border-color: #d9a04a; }
-    .output { margin-top: 16px; display: none; }
-    .output input { font-size: 12px; color: #ffe4a3; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0a1630" />
+  <title>New Year 2027: make someone a little night</title>
+  <meta name="description" content="A flight over the Hooghly, fireworks, a bouquet and a letter, all inside one link you can send." />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- "print" first, so a slow font server never delays the page -->
+  <link id="fonts" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Dancing+Script:wght@600&family=Galada&family=Inter:wght@400;500;600&family=Lobster&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="ui.css" />
+  <link rel="stylesheet" href="maker.css" />
 </head>
 <body>
-  <div class="card">
-    <h1>New Year 2027</h1>
-    <p class="sub">Preview the experience or create a personal link with your own names and letter.</p>
+  <div class="sky night-sky" aria-hidden="true"></div>
 
-    <div class="choices">
-      <a href="greeting.html" class="btn">Preview</a>
-      <button id="showFormBtn" class="primary" type="button">Create</button>
+  <header class="top">
+    <div class="top-picture" aria-hidden="true"></div>
+    <div class="top-words">
+      <h1>Make someone a little night</h1>
+      <p>A flight over the Hooghly, fireworks, a bouquet and a letter. It all travels inside one link.</p>
+      <a id="sampleLink" class="btn" href="greeting.html" target="_blank" rel="noopener">See a sample</a>
     </div>
+  </header>
 
-    <div id="formWrap" class="form-wrap">
-      <label for="recipient">Recipient's Name</label>
-      <input id="recipient" type="text" placeholder="e.g. Titli" />
+  <form id="form" class="page" novalidate autocomplete="off">
+    <p id="draftNote" class="draft-note" role="status" hidden><span>We kept your draft.</span> <button id="startOver" type="button" class="link-btn">Start over</button></p>
 
-      <label for="sender">Your Name (Sign-off)</label>
-      <input id="sender" type="text" placeholder="e.g. Rik" />
-
-      <label for="date">Date</label>
-      <input id="date" type="text" value="January 1, 2027" />
-
-      <label for="letter">Letter (new line = new paragraph)</label>
-      <textarea id="letter" placeholder="Write your letter here..."></textarea>
-
-      <div class="row">
-        <button id="previewCustomBtn" type="button">Preview Mine</button>
-        <button id="genBtn" class="primary" type="button">Generate Link</button>
-      </div>
-
-      <div class="output" id="outputBox">
-        <label for="linkOut">Your Shareable Link</label>
-        <input id="linkOut" type="text" readonly />
-        <div class="row">
-          <button id="copyBtn" type="button">Copy Link</button>
+    <section class="step" id="step-names" aria-labelledby="h-names">
+      <h2 id="h-names"><span class="num" aria-hidden="true"></span>Names</h2>
+      <div class="pair">
+        <div class="field">
+          <label for="recipient">Who is it for?</label>
+          <input id="recipient" type="text" maxlength="60" placeholder="Titli" aria-describedby="recipient-error" autocapitalize="words" />
+          <p id="recipient-error" class="error" role="alert"></p>
+        </div>
+        <div class="field">
+          <label for="sender">Who is it from?</label>
+          <input id="sender" type="text" maxlength="60" placeholder="Rik" aria-describedby="sender-hint" autocapitalize="words" />
+          <p id="sender-hint" class="hint">Signs the letter. You can leave it empty.</p>
         </div>
       </div>
-    </div>
-  </div>
+    </section>
 
-  <script>
-    const formWrap = document.getElementById('formWrap');
-    document.getElementById('showFormBtn').addEventListener('click', () => {
-      formWrap.classList.add('open');
-    });
+    <section class="step" id="step-scenes" aria-labelledby="h-scenes">
+      <h2 id="h-scenes"><span class="num" aria-hidden="true"></span>Scenes</h2>
+      <p class="lead">They play in this order. Switch off any you don't want.</p>
+      <div class="cards scenes">
+        <label class="card">
+          <canvas id="card-landing" aria-hidden="true"></canvas>
+          <span class="card-row"><span class="card-name">The present</span><input type="checkbox" role="switch" name="scene" value="landing" checked /></span>
+          <span class="card-text">A gift box that opens with a tap</span>
+        </label>
+        <label class="card">
+          <span class="card-picture bridge-picture" aria-hidden="true"></span>
+          <span class="card-row"><span class="card-name">Bridge &amp; fireworks</span><input type="checkbox" role="switch" name="scene" value="bridge" checked /></span>
+          <span class="card-text">The flight, the river and the countdown</span>
+        </label>
+        <label class="card">
+          <canvas id="card-bouquet" aria-hidden="true"></canvas>
+          <span class="card-row"><span class="card-name">The bouquet</span><input type="checkbox" role="switch" name="scene" value="bouquet" checked /></span>
+          <span class="card-text">Eight flowers made of light</span>
+        </label>
+        <label class="card">
+          <span class="card-picture letter-picture" aria-hidden="true"><i></i></span>
+          <span class="card-row"><span class="card-name">The letter</span><input type="checkbox" role="switch" name="scene" value="letter" checked /></span>
+          <span class="card-text">Your words, in a sealed envelope</span>
+        </label>
+      </div>
+      <p id="scene-error" class="error" role="alert"></p>
+    </section>
 
-    function buildUrl() {
-      const name = document.getElementById('recipient').value.trim();
-      const sender = document.getElementById('sender').value.trim();
-      const date = document.getElementById('date').value.trim();
-      const lines = document.getElementById('letter').value
-        .split(/\n+/)
-        .map(s => s.trim())
-        .filter(Boolean);
+    <section class="step" id="step-flower" aria-labelledby="h-flower">
+      <h2 id="h-flower"><span class="num" aria-hidden="true"></span>Flower</h2>
+      <fieldset id="pick-landing" class="picker"></fieldset>
+      <label id="separateRow" class="switch-row"><span>Choose a different flower for the bouquet</span><input id="separate" type="checkbox" role="switch" /></label>
+      <fieldset id="pick-bouquet" class="picker"></fieldset>
+    </section>
 
-      const payload = {
-        name: name || 'Friend',
-        date: date || 'January 1, 2027',
-        signoff: sender ? `With warmth,\n${sender}` : 'With warmth,',
-        lines
-      };
+    <section class="step" id="step-letter" aria-labelledby="h-letter">
+      <h2 id="h-letter"><span class="num" aria-hidden="true"></span>Letter</h2>
+      <div class="field">
+        <label for="letter">Your letter</label>
+        <textarea id="letter" rows="9" aria-describedby="letter-count letter-error" placeholder="Start anywhere. A memory is a good place."></textarea>
+        <div class="under">
+          <p id="letter-count" class="hint"></p>
+          <button id="useSample" type="button" class="link-btn">Use the sample letter</button>
+        </div>
+        <p id="letter-error" class="error" role="alert"></p>
+      </div>
+      <div class="field short">
+        <label for="date">Date on the letter</label>
+        <input id="date" type="text" maxlength="40" />
+      </div>
+    </section>
 
-      const json = JSON.stringify(payload);
-      const bytes = new TextEncoder().encode(json);
-      let binary = '';
-      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-      const encoded = btoa(binary);
+    <section class="step preview" id="step-preview" aria-labelledby="h-preview">
+      <h2 id="h-preview"><span class="num" aria-hidden="true"></span>Preview</h2>
+      <div id="tabs" class="tabs" role="group" aria-label="Scene to preview"></div>
+      <div class="phone"><iframe id="frame" title="Live preview of your greeting" loading="lazy" tabindex="-1"></iframe></div>
+      <a id="playAll" class="btn" target="_blank" rel="noopener">Play it from the start</a>
+    </section>
 
-      const base = location.protocol === 'file:'
-        ? 'https://fanciful-griffin-c2dbf7.netlify.app/greeting.html'
-        : new URL('greeting.html', location.href).href;
+    <section class="step" id="step-share" aria-labelledby="h-share">
+      <h2 id="h-share"><span class="num" aria-hidden="true"></span>Share</h2>
+      <div class="field">
+        <label for="linkOut">Your link</label>
+        <input id="linkOut" type="text" readonly aria-describedby="link-info" />
+        <p id="link-info" class="hint" aria-live="polite"></p>
+      </div>
+      <div class="actions">
+        <button id="copyBtn" type="button" class="btn primary">Copy link</button>
+        <button id="shareBtn" type="button" class="btn">Share&hellip;</button>
+      </div>
+      <p id="shareNote" class="note" role="status"></p>
+    </section>
+  </form>
 
-      return `${base}#data=${encoded}`;
-    }
+  <noscript><p class="noscript">This page needs JavaScript to build your link.</p></noscript>
 
-    document.getElementById('previewCustomBtn').addEventListener('click', () => {
-      window.open(buildUrl(), '_blank');
-    });
-
-    document.getElementById('genBtn').addEventListener('click', () => {
-      document.getElementById('linkOut').value = buildUrl();
-      document.getElementById('outputBox').style.display = 'block';
-    });
-
-    document.getElementById('copyBtn').addEventListener('click', async () => {
-      const input = document.getElementById('linkOut');
-      input.select();
-      await navigator.clipboard.writeText(input.value);
-      document.getElementById('copyBtn').textContent = 'Copied!';
-      setTimeout(() => document.getElementById('copyBtn').textContent = 'Copy Link', 1500);
-    });
-  </script>
+  <script src="link.js"></script>
+  <script src="lights.js"></script>
+  <script src="flowers.js"></script>
+  <script src="intro.js"></script>
+  <script src="bouquet.js"></script>
+  <script src="maker.js"></script>
 </body>
 </html>
