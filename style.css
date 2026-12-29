@@ -175,14 +175,6 @@ body.in-gift-scene #giftPrompt {
 
 .sky-caption.show { opacity: 1; }
 
-/* slow camera push-in as the night begins */
-#canvas.arrive { animation: arrive 6s cubic-bezier(0.22, 1, 0.36, 1); }
-
-@keyframes arrive {
-  from { transform: scale(1.14); }
-  to { transform: scale(1); }
-}
-
 .sr-only {
   position: absolute;
   width: 1px;

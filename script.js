@@ -93,6 +93,12 @@
   let sparks = [], textGlow = null, textPhase = 'none', textStart = 0;
   const FORM_TIME = 3.8, HOLD_TIME = 13, FALL_TIME = 5.5;
 
+  // ENTRY TIMING (seconds): the glide down, then the slow lighting of the bridge
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const FLY_TIME = reduceMotion ? 0 : 6, DISSOLVE_TIME = 1.2, LIGHT_TIME = 6.5;
+  const flyIn = window.createFlyIn();
+  const isFlying = () => celebrationStarted && clock - celebrationStartTime < FLY_TIME;
+
   const GOLD = '#ffd27a';
   const COLORS = ['#ff5c93', '#ff6be0', '#b78bff', '#62b6ff', '#5ff0d4', '#ffd85c', '#8dff8a', '#ff8a5c'];
 
@@ -403,6 +409,7 @@
 
     buildMoonCanvas();
     buildBridge();
+    buildCity();
     bloomA.width = Math.max(1, Math.round(W / 4)); bloomA.height = Math.max(1, Math.round(H / 4));
     bloomB.width = Math.max(1, Math.round(W / 9)); bloomB.height = Math.max(1, Math.round(H / 9));
     buildWorld();
@@ -513,6 +520,7 @@
   }
 
   let bridgeImage = null, bridgeSparks = [];
+  const cityImage = document.createElement('canvas');
 
   function buildBridge() {
     bridgeImage = document.createElement('canvas');
@@ -561,15 +569,29 @@
     g.globalAlpha = 1;
   }
 
+  // the landed view of the same city the camera flew past
+  function buildCity() {
+    cityImage.width = Math.round(W * dpr);
+    cityImage.height = Math.round(horizonY * dpr);
+    const g = cityImage.getContext('2d');
+    g.scale(dpr, dpr);
+    flyIn.city(g, 1, 1, { W, H, horizonY });
+  }
+
   function drawHowrahBridge(g) {
     g.globalCompositeOperation = 'lighter';
     g.globalAlpha = 0.14;
     g.drawImage(bridgeImage, 0, 0, W, horizonY);
-    const half = (W / 2) * bridgeLightProgress;
-    if (half > 1) {
-      g.globalAlpha = 0.9;
-      g.drawImage(bridgeImage, (W / 2 - half) * dpr, 0, half * 2 * dpr, bridgeImage.height, W / 2 - half, 0, half * 2, horizonY);
+    // the lamps come on in small sections, from the middle of the span outwards
+    const sections = 32, sw = W / sections;
+    for (let i = 0; i < sections; i++) {
+      const order = Math.abs((i + 0.5) / sections - 0.5) * 2;
+      const on = clamp((bridgeLightProgress * 1.25 - order) / 0.25, 0, 1);
+      if (!on) continue;
+      g.globalAlpha = 0.9 * on;
+      g.drawImage(bridgeImage, i * sw * dpr, 0, sw * dpr, bridgeImage.height, i * sw, 0, sw, horizonY);
     }
+    const half = (W / 2) * clamp(bridgeLightProgress * 1.25 - 0.25, 0, 1);
     for (let i = 0; i < bridgeSparks.length; i++) {
       const [x, y] = bridgeSparks[i];
       const tw = Math.sin(clock * 2 + i * 2.3);
@@ -874,18 +896,24 @@
 
   function boatY(b) { return horizonY + (H - horizonY) * b.yRatio + Math.sin(clock * 1.45 + b.phase) * 2.2 * b.scale; }
 
-  function drawBoats() {
+  function drawBoats(cam, appear) {
+    // half lit on the way down, fully lit once the bridge is
+    const glow = 0.5 + 0.5 * boatLightProgress;
+    const k = 1 / (1 + cam.z);
+    const size = k * (0.25 + 0.75 * cam.e * cam.e); // tiny from the sky, true size on landing
     for (const b of boats) {
-      const s = b.scale, w = BOAT_W * s, h = BOAT_H * s, y = boatY(b);
-      ctx.save(); ctx.translate(b.x, y); ctx.scale(b.dir, 1);
+      const s = b.scale, w = BOAT_W * s, h = BOAT_H * s;
+      const x = W / 2 + (b.x - W / 2) * k;
+      const y = cam.hz + (cam.height + boatY(b) - horizonY) * k;
+      ctx.save(); ctx.translate(x, y); ctx.scale(b.dir * size, size);
       const sliceH = 3;
       for (let d = 0; d < WATERLINE * s * 0.8; d += sliceH + 1) {
         const srcY = (WATERLINE - d / (s * 0.8)) * 2;
         const wave = Math.sin(clock * 2.6 + d * 0.19 + b.phase) * (1.5 + d * 0.09);
-        ctx.globalAlpha = (0.3 + 0.7 * boatLightProgress) * 0.55 * (1 - d / (WATERLINE * s));
+        ctx.globalAlpha = appear * glow * 0.55 * (1 - d / (WATERLINE * s));
         ctx.drawImage(b.img, 0, Math.max(0, srcY - 8), BOAT_W * 2, 8, -w / 2 + wave, d + 4 * s, w, sliceH);
       }
-      ctx.globalAlpha = 0.3 + 0.7 * boatLightProgress;
+      ctx.globalAlpha = appear * glow;
       ctx.rotate(Math.sin(clock * 1.05 + b.phase) * 0.018);
       ctx.drawImage(b.img, -w / 2, -WATERLINE * s, w, h);
       ctx.restore();
@@ -1002,8 +1030,8 @@
 
     if (celebrationStarted) {
       const elapsed = clock - celebrationStartTime;
-      bridgeLightProgress = clamp(elapsed / 3.2, 0, 1);
-      boatLightProgress = clamp((elapsed - 1.6) / 2.8, 0, 1);
+      bridgeLightProgress = clamp((elapsed - FLY_TIME - 0.6) / LIGHT_TIME, 0, 1);
+      boatLightProgress = clamp((elapsed - FLY_TIME - 2.5) / 4, 0, 1);
     }
 
     if (autoOn) {
@@ -1024,6 +1052,8 @@
 
     skyFlash.a = Math.max(0, skyFlash.a - dt * 0.3);
     drawSkyAndAtmosphere(sctx);
+    sctx.globalAlpha = 1;
+    sctx.drawImage(cityImage, 0, 0, W, horizonY);
     drawFireworks(sctx);
     drawGreeting(sctx);
     drawHowrahBridge(sctx);
@@ -1038,7 +1068,15 @@
     ctx.clip();
     drawMoon(ctx);
     ctx.restore();
-    drawBoats();
+    const flown = clock - celebrationStartTime;
+    if (celebrationStarted && FLY_TIME && flown < FLY_TIME + DISSOLVE_TIME) {
+      const fade = 1 - clamp((flown - FLY_TIME + 0.2) / (DISSOLVE_TIME + 0.2), 0, 1);
+      flyIn.draw(ctx, clamp(flown / FLY_TIME, 0, 1), fade,
+        { W, H, horizonY, clock, bridge: bridgeImage, moon: cachedMoon });
+    }
+    // drawn over the flight, so the same boats carry on into the landed scene
+    const t = celebrationStarted && FLY_TIME ? clamp(flown / FLY_TIME, 0, 1) : 1;
+    drawBoats(flyIn.camera(t, H, horizonY), clamp(t * 4, 0, 1));
     drawLanterns(dt);
 
     requestAnimationFrame(animate);
@@ -1145,16 +1183,17 @@
     textPhase = 'none'; srGreeting.textContent = '';
     welcomeOverlay.classList.add('hidden'); controls.classList.add('visible');
     tapHint.classList.remove('visible'); count = null;
-    canvas.classList.remove('arrive'); void canvas.offsetWidth; canvas.classList.add('arrive');
     later(0.6, () => skyCaption(LETTER_CONFIG.opening));
 
     celebrationStarted = true; celebrationStartTime = clock; autoOn = false;
 
-    later(2.6, () => { autoOn = true; autoTimer = 0; lanternsOn = true; });
-    later(5.8, () => { autoOn = false; showCountdownNumber('3'); });
-    later(7.6, () => showCountdownNumber('2'));
-    later(9.4, () => showCountdownNumber('1'));
-    later(10.2, grandFinale);
+    const lit = FLY_TIME + LIGHT_TIME; // the show waits for the bridge to finish lighting
+    later(FLY_TIME + 2, () => { lanternsOn = true; });
+    later(lit, () => { autoOn = true; autoTimer = 0; });
+    later(lit + 3.2, () => { autoOn = false; showCountdownNumber('3'); });
+    later(lit + 5, () => showCountdownNumber('2'));
+    later(lit + 6.8, () => showCountdownNumber('1'));
+    later(lit + 7.6, grandFinale);
   }
 
   let count = null;
@@ -1222,12 +1261,13 @@
   });
 
   launchBtn.addEventListener('click', () => {
+    if (isFlying()) return;
     initAudio();
     launchRocket(rand(W * 0.2, W * 0.8), rand(horizonY * 0.16, horizonY * 0.42));
   });
 
   canvas.addEventListener('click', (e) => {
-    if (!celebrationStarted) return;
+    if (!celebrationStarted || isFlying()) return;
     initAudio();
     launchRocket(e.clientX, clamp(e.clientY, 30, horizonY * 0.65));
   });
