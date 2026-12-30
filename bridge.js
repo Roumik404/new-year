@@ -29,7 +29,7 @@ window.createBridge = function (canvas, hooks) {
 
   // Greeting made of sparks
   let sparks = [], textGlow = null, textPhase = 'none', textStart = 0;
-  const FORM_TIME = 3.8, HOLD_TIME = 13, FALL_TIME = 5.5;
+  const FORM_TIME = 3.8, HOLD_TIME = 5.5, FALL_TIME = 5.5;
 
   // ENTRY TIMING (seconds): the glide down, then the slow lighting of the bridge
   const FLY_TIME = reduced ? 0 : 6, DISSOLVE_TIME = 1.2, LIGHT_TIME = 6.5, GHOST_TIME = 0.9;
@@ -527,7 +527,7 @@ window.createBridge = function (canvas, hooks) {
 
     if (falling > FALL_TIME) {
       textPhase = 'none'; sparks = []; hooks.speak('');
-      later(2.4, hooks.calm);
+      later(1.5, hooks.calm);
       return;
     }
 
