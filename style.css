@@ -121,6 +121,7 @@ body[data-scene="letter"] .letter {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
   /* room for the glow, so clamping long names never cuts it */
   padding: 0.35em 0.6em 0.5em;

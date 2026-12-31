@@ -1,0 +1,7 @@
+{
+  "name": "new-year-2027",
+  "private": true,
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  }
+}

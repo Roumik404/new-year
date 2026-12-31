@@ -61,7 +61,25 @@
   const local = location.protocol === 'file:' || /^(localhost|127\.|\[::1\])/.test(location.hostname);
   const shareBase = local ? LIVE + 'g' : new URL('g', location.href).href;
   const playBase = new URL('greeting.html', location.href).href;
-  const shareUrl = () => `${shareBase}#${code}`;
+  // Short links: the greeting is kept on the site, and the link carries only its number.
+  const api = local ? LIVE + 'api/greeting' : new URL('api/greeting', location.href).href;
+  const ids = new Map(), asking = new Map(); // long code -> short id ('' = could not be made)
+  let shortTimer = null;
+  function shorten(long) {
+    if (ids.get(long)) return Promise.resolve();
+    if (!asking.has(long)) {
+      asking.set(long, fetch(api, { method: 'POST', body: long, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined })
+        .then((r) => (r.ok ? r.text() : ''))
+        .catch(() => '')
+        .then((id) => {
+          ids.set(long, /^[0-9a-f]{16}$/.test(id) ? id : '');
+          asking.delete(long);
+          if (long === code) showLink();
+        }));
+    }
+    return asking.get(long);
+  }
+  const shareUrl = () => (ids.get(code) ? `${shareBase}#s.${ids.get(code)}` : `${shareBase}#${code}`);
 
   let turn = 0;
   async function build() {
@@ -73,18 +91,20 @@
     showPreview();
   }
   // make sure the link matches the page before it leaves
-  const settled = async () => { if (codeFor !== JSON.stringify(state)) await build(); };
+  const settled = async () => {
+    if (codeFor !== JSON.stringify(state)) await build();
+    await shorten(code);
+  };
 
   function showLink() {
-    const ready = !problem();
-    $('linkOut').value = ready ? shareUrl() : '';
-    $('linkOut').placeholder = state.name.trim() ? 'Your link appears here' : 'Add a name and your link appears here';
-    const n = shareUrl().length;
-    $('link-info').textContent = !ready ? '' : state.photo && has('letter')
-      ? `${n.toLocaleString('en')} characters, because the photo is inside it. Send it to yourself first and check that it opens.`
-      : n > 2000
-      ? `${n.toLocaleString('en')} characters. WhatsApp, Telegram and email carry this well, but some other apps cut very long links.`
-      : `${n} characters long. Your whole letter is inside it.`;
+    const ready = !problem(), waiting = ready && !ids.has(code);
+    clearTimeout(shortTimer);
+    if (waiting) shortTimer = setTimeout(shorten, 900, code); // wait until the typing stops
+    $('linkOut').value = ready && !waiting ? shareUrl() : '';
+    $('linkOut').placeholder = waiting ? 'Making your short link\u2026' : state.name.trim() ? 'Your link appears here' : 'Add a name and your link appears here';
+    $('link-info').textContent = !ready || waiting ? '' : ids.get(code)
+      ? 'A short link, ready to send.'
+      : `The short link could not be made, so this one has ${shareUrl().length.toLocaleString('en')} characters and some apps will cut it. Check your internet, then tap Copy link to try again.`;
     $('playAll').href = `${playBase}#${code}`;
   }
 

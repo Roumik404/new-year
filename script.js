@@ -282,9 +282,22 @@
   // ============================================================
   let first = 'landing', painted = '';
 
-  function begin() {
-    const hash = location.hash.slice(1);
-    const read = Link.decode(hash), broken = read && read.broken;
+  // a short link holds only a number, so fetch the greeting that belongs to it
+  async function fetchGreeting(id) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch(`api/greeting?id=${id}`);
+        if (r.ok) return await r.text();
+        if (r.status === 404) break;
+      } catch (_) { /* weak signal: try again */ }
+      await new Promise((ok) => setTimeout(ok, 1500));
+    }
+    return 'missing'; // reads as a broken link
+  }
+
+  async function begin() {
+    const hash = location.hash.slice(1), short = hash.match(/^s\.([0-9a-f]{16})/);
+    const read = Link.decode(short ? await fetchGreeting(short[1]) : hash), broken = read && read.broken;
     cfg = read && !broken ? read : Object.assign(Link.defaults(), broken ? {} : SAMPLE);
     if (cfg.signoff === undefined) cfg.signoff = Link.signoff(cfg.sender);
     order = cfg.scenes.filter((s) => !(broken && s === 'letter')); // never show a letter nobody wrote
