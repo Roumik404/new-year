@@ -19,8 +19,6 @@
     unreachable: 'Your night could not reach you. Check your internet, then try again.',
     broken: 'This link was cut short on its way to you. Please ask for it again. Until then, here is a little night.'
   };
-  const SAMPLE = { name: 'Titli', sender: 'Rik' };  // shown when the page is opened without a link
-
   const $ = (id) => document.getElementById(id);
   const { reduced, speed, measure } = window.Lights;
   const Link = window.GreetingLink;
@@ -39,7 +37,7 @@
     landing: ['music-landing', 'present'],
     bridge: ['wind', 'river', 'music-bridge', 'lamp', 'lantern', 'whistle', 'boom-small', 'boom-big', 'tick', 'chime'],
     bouquet: ['music-bouquet', 'chime', 'dissolve'],
-    letter: ['music-letter', 'envelope', 'paper']
+    letter: ['music-letter', 'envelope', 'paper', 'lantern', 'chime']
   };
 
   function setMuted(value) {
@@ -94,13 +92,13 @@
     calm() {
       giftReady = true;
       const next = after('bridge');
-      skyCaption(next ? WORDS.ending : `${WORDS.finished}, ${cfg.name}`);
+      skyCaption(next ? WORDS.ending : cfg.name ? `${WORDS.finished}, ${cfg.name}` : WORDS.finished);
       if (next) $('giftPrompt').classList.add('visible');
       else $('tapHint').classList.add('visible');
     }
   };
 
-  const LAYER = { gate: 'intro', landing: 'intro', bridge: 'bridge', bouquet: 'night', letter: 'night' };
+  const LAYER = { gate: 'intro', landing: 'intro', bridge: 'bridge', bouquet: 'night', letter: 'night', finale: 'night' };
   const seen = { intro: -1e9, bridge: -1e9, night: -1e9 };
   let last = 0;
 
@@ -141,7 +139,10 @@
   const before = (name) => order[order.indexOf(name) - 1];
   const flowerOf = (code) => Link.FLOWERS[code];
 
+  const finale = window.createFinale($('finaleCanvas'));
+
   const enter = {
+    finale() { bouquet.clear(); },
     gate() { intro.show(false); },
     landing() {
       $('landing').classList.remove('opening', 'opened');
@@ -188,15 +189,17 @@
     if (scene === 'bridge' && !replay) { bridge.leave(); skyCaption(''); }
     if (name !== 'bridge') { audio.loop('river', 0); $('giftPrompt').classList.remove('visible'); }
 
+    if (name !== 'finale') finale.stop();
     scene = name;
     enter[name](back);
     body.dataset.scene = name;
     if (name === 'letter') letter.start(); else letter.stop();
-    audio.music(name === 'gate' ? null : name);
+    audio.music(name === 'gate' ? null : name === 'finale' ? 'letter' : name); // the ending keeps the letter's music
 
     $('controls').classList.toggle('visible', name !== 'gate' && !(name === 'landing' && !before(name) && after(name)));
     $('backBtn').hidden = !before(name);
     $('launchBtn').hidden = name !== 'bridge';
+    $('replayBtn').hidden = name === 'finale'; // the ending has its own buttons
     // the letter closes the show, so its replay starts the whole night again
     const again = name === 'letter' && before(name) ? 'Play it all again' : 'Replay';
     $('replayBtn').title = again;
@@ -255,6 +258,27 @@
     }
   }
 
+  // closing the letter ends the night: its words become the lantern
+  function endNight() {
+    const box = (el) => el.getBoundingClientRect();
+    const from = box(document.querySelector('.letter-card')), view = box($('letterScroll'));
+    const rects = [...$('letterScroll').querySelectorAll('.inked')].map(box)
+      .filter((r) => r.width && r.top >= view.top && r.bottom <= view.bottom);
+    const photo = $('letterPhoto').hidden ? null : $('letterPhoto');
+    go('finale');
+    $('finaleNames').textContent = [cfg.name && `for ${cfg.name}`, cfg.sender && `from ${cfg.sender}`].filter(Boolean).join(', ');
+    $('makeLink').hidden = !!preview;
+    finale.start({ photo, flower: flowerOf(cfg.bouquetFlower), rects, from });
+    audio.play('lantern', { vol: 0.5 });
+    audio.play('chime', { vol: 0.35 });
+  }
+
+  function reread() {
+    go('letter');
+    $('letterStage').classList.add('open');
+    showLetter(true);
+  }
+
   // ============================================================
   // BUTTONS
   // ============================================================
@@ -269,11 +293,13 @@
   $('canvas').addEventListener('click', (e) => { if (scene === 'bridge') bridge.launch(e.clientX, e.clientY); });
   $('soundBtn').addEventListener('click', () => setMuted(!audio.muted));
   $('envelopeBtn').addEventListener('click', openLetter);
-  $('closeLetterBtn').addEventListener('click', () => closeLetter());
-  $('letterOverlay').addEventListener('click', (e) => { if (e.target === $('letterOverlay')) closeLetter(); });
+  $('closeLetterBtn').addEventListener('click', endNight);
+  $('rereadBtn').addEventListener('click', reread);
+  $('againBtn').addEventListener('click', () => go(order[0]));
+  $('letterOverlay').addEventListener('click', (e) => { if (e.target === $('letterOverlay')) endNight(); });
   document.addEventListener('keydown', (e) => {
     if (!$('letterOverlay').classList.contains('open')) return;
-    if (e.key === 'Escape') closeLetter();
+    if (e.key === 'Escape') endNight();
     if (e.key === 'Tab') { // stay inside the open letter
       e.preventDefault();
       (document.activeElement === $('closeLetterBtn') ? $('letterScroll') : $('closeLetterBtn')).focus();
@@ -295,23 +321,39 @@
   }
   const start = () => go(first);
 
+  // A short link holds only a number, so fetch the greeting that belongs to it.
+  // An unknown number reads as a broken link. No answer at all throws, so the visitor can try again.
+  async function fetchGreeting(id) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const r = await fetch(`/api/greeting?id=${id}`, { signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+        if (r.ok) return await r.text();
+        if (r.status === 404) return 'missing';
+        throw new Error(`The site answered ${r.status}`);
+      } catch (error) {
+        if (attempt === 3) throw error;
+        await new Promise((ok) => setTimeout(ok, 1500));
+      }
+    }
+  }
+
   // ============================================================
   // BEGIN. Runs again if the link in the address bar changes (the form preview works this way).
   // ============================================================
   let first = 'landing', painted = '', turn = 0;
 
   async function begin() {
-    const mine = ++turn, hash = location.hash.slice(1), short = Link.REF.test(hash); // the greeting itself is kept elsewhere
+    const mine = ++turn, hash = location.hash.slice(1), short = hash.match(/^s\.([0-9a-f]{16})/);
     let code = hash;
     if (short) {
       setGate(WORDS.fetching, '', '', null);
       go('gate');
-      try { code = await Link.load(hash, '/api/greeting'); } catch (_) { code = null; }
+      try { code = await fetchGreeting(short[1]); } catch (_) { code = null; }
       if (mine !== turn) return; // another link was opened meanwhile
       if (code === null) { setGate(WORDS.unreachable, '', 'Try again', begin); return; }
     }
     const read = Link.decode(code), broken = read && read.broken;
-    cfg = read && !broken ? read : Object.assign(Link.defaults(), broken ? {} : SAMPLE);
+    cfg = read && !broken ? read : Link.defaults();
     if (cfg.signoff === undefined) cfg.signoff = Link.signoff(cfg.sender);
     order = cfg.scenes.filter((s) => !(broken && s === 'letter')); // never show a letter nobody wrote
     body.classList.toggle('preview', /&at=/.test(hash));
@@ -337,7 +379,9 @@
     $('letterIcon').toggleAttribute('hidden', !toLetter);
     $('giftLabel').textContent = toLetter ? WORDS.letterGift : WORDS.flowerGift;
     $('nextBtn').hidden = !after('bouquet');
+    $('introEyebrow').textContent = cfg.name ? 'A little night, made for' : 'A little night, just for you';
     $('introName').textContent = cfg.name;
+    $('introName').hidden = !cfg.name;
     $('introFrom').textContent = cfg.signoff;
     letter.write(cfg);
     body.classList.toggle('weak', speed.weak);

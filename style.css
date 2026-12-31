@@ -29,7 +29,8 @@ body[data-scene="gate"] #introCanvas,
 body[data-scene="landing"] #introCanvas,
 body[data-scene="bridge"] #canvas,
 body[data-scene="bouquet"] #bouquetCanvas,
-body[data-scene="letter"] #bouquetCanvas {
+body[data-scene="letter"] #bouquetCanvas,
+body[data-scene="finale"] #bouquetCanvas {
   opacity: 1;
   visibility: visible;
   transform: none;
@@ -55,7 +56,8 @@ body[data-scene="gate"] .gate,
 body[data-scene="landing"] .landing,
 body[data-scene="bridge"] .bridge,
 body[data-scene="bouquet"] .bouquet,
-body[data-scene="letter"] .letter {
+body[data-scene="letter"] .letter,
+body[data-scene="finale"] .finale {
   opacity: 1;
   visibility: visible;
   transition: opacity 0.9s ease 0.25s, visibility 0s;
@@ -419,3 +421,21 @@ body[data-scene="letter"] .letter.open .letter-tease { opacity: 0; animation: no
   .next-btn { bottom: 12px; }
   .gift-prompt { top: 24%; }
 }
+/* ---------- the ending: the lantern and its message ---------- */
+#finaleCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.finale-title, .finale-foot { position: absolute; left: 0; right: 0; text-align: center; padding: 0 16px; text-shadow: 0 2px 12px #000; }
+.finale-title { top: max(64px, 11vh); margin: 0; font-family: 'Parisienne', var(--script); font-weight: 400; font-size: clamp(34px, 10vw, 62px); line-height: 1.25; color: #fff0cc; }
+.finale-title-line { display: block; transition: opacity 7s ease; }
+.finale.departing .finale-title-line { opacity: 0; }
+.finale-subtitle { display: block; font-size: 0.78em; opacity: 0; text-align: center; transform: translateY(8px); transition: opacity 0.8s ease, transform 0.8s ease; }
+.finale.departed .finale-subtitle { opacity: 1; transform: none; }
+.finale-foot { bottom: max(16px, env(safe-area-inset-bottom)); }
+.finale-names { margin: 0 0 14px; font-family: var(--serif); font-style: italic; font-size: 24px; color: #ffe3ac; overflow-wrap: anywhere; }
+.finale-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.finale-make { display: inline-block; margin-top: 8px; padding: 10px; color: #ffe3ac; pointer-events: auto; }
+.finale-make[hidden] { display: none; }
+body[data-scene="finale"] .finale-title { animation: captionIn 1.6s ease 4.2s both; }
+body[data-scene="finale"] .finale-foot { animation: captionIn 1.2s ease 5.4s both; }
+@media (prefers-reduced-motion: reduce) { .finale-title-line, .finale-subtitle { transition-duration: 0s; } }
+@media (max-height: 520px) { .finale-title { top: 10px; font-size: 32px; } .finale-names { margin-bottom: 6px; } .finale-make { margin: 0; padding: 4px; } }
+.finale-actions .btn { background-color: rgba(10,18,36,0.9); }

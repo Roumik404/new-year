@@ -22,7 +22,7 @@ window.GreetingLink = (function () {
     r: ['rose', 'red'], p: ['rose', 'pink'], w: ['rose', 'white'], y: ['rose', 'yellow'], v: ['rose', 'lavender'], m: ['rose', 'mixed']
   };
   const DEFAULTS = {
-    name: 'Friend',
+    name: '',
     sender: '',
     date: 'January 1, 2027',
     lines: [

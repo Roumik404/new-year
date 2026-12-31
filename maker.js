@@ -47,7 +47,7 @@
     const one = has('landing') ? state.landingFlower : state.bouquetFlower;
     const both = has('landing') && has('bouquet') && state.separate;
     return {
-      name: state.name.trim() || 'Titli',
+      name: state.name.trim(),
       sender: state.sender.trim(),
       date: state.date.trim() || Link.DEFAULTS.date,
       lines: Link.paragraphs(state.letter).length ? Link.paragraphs(state.letter) : Link.DEFAULTS.lines.slice(),

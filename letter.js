@@ -146,7 +146,7 @@ window.createLetter = function () {
     ctx.globalAlpha = 1 - fall;
     let size = ew * 0.11;
     ctx.font = `${size}px ${NAME_FONT}`;
-    const text = `for ${name}`, wide = ctx.measureText(text).width;
+    const text = `for ${name || 'you'}`, wide = ctx.measureText(text).width;
     if (wide > ew * 0.86) { size *= ew * 0.86 / wide; ctx.font = `${size}px ${NAME_FONT}`; }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -273,7 +273,7 @@ window.createLetter = function () {
 
   function write(cfg) {
     name = cfg.name;
-    split($('letterGreeting'), `Dear ${cfg.name},`);
+    split($('letterGreeting'), `Dear ${cfg.name || 'friend'},`);
     $('letterDate').textContent = cfg.date;
     $('letterBody').replaceChildren(...cfg.lines.map((text) => {
       const p = document.createElement('p');
