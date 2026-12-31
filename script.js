@@ -31,6 +31,7 @@
   // SOUND
   // ============================================================
   const audio = window.createAudio();
+  const letter = window.createLetter();
   const SOUNDS = {
     landing: ['music-landing', 'present'],
     bridge: ['wind', 'river', 'music-bridge', 'lamp', 'lantern', 'whistle', 'boom-small', 'boom-big', 'tick', 'chime'],
@@ -187,6 +188,7 @@
     scene = name;
     enter[name](back);
     body.dataset.scene = name;
+    if (name === 'letter') letter.start(); else letter.stop();
     audio.music(name === 'gate' ? null : name);
 
     $('controls').classList.toggle('visible', name !== 'gate' && !(name === 'landing' && !before(name) && after(name)));
@@ -219,48 +221,27 @@
   }
 
   // ============================================================
-  // THE LETTER
+  // THE LETTER (the envelope and the writing live in letter.js)
   // ============================================================
-  let letterTimers = [];
-  const wait = (ms, fn) => letterTimers.push(setTimeout(fn, ms));
-
-  function writeLetter() {
-    $('letterDate').textContent = cfg.date;
-    $('letterGreeting').textContent = 'Dear ' + cfg.name;
-    $('letterSignoff').textContent = cfg.signoff;
-    $('letterBody').replaceChildren(...cfg.lines.map((text) => {
-      const p = document.createElement('p');
-      p.className = 'letter-line';
-      p.textContent = text;
-      return p;
-    }));
-  }
-
   function openLetter() {
     if (scene !== 'letter' || $('letterStage').classList.contains('open')) return;
     $('letterStage').classList.add('open');
     audio.play('envelope', { vol: 0.6 });
-    wait(reduced ? 100 : 850, () => {
+    letter.open(() => {
       audio.play('paper', { vol: 0.55 });
       showLetter(false);
     });
   }
 
   function showLetter(atOnce) {
-    const lines = [...$('letterBody').children, $('letterSignoff')];
-    lines.forEach((el) => el.classList.toggle('shown', atOnce));
-    $('letterScroll').scrollTop = 0;
     $('letterOverlay').classList.add('open');
     for (const el of document.querySelectorAll('.stage, .controls')) el.inert = true;
     if (!preview) $('letterScroll').focus({ preventScroll: true });
-    if (atOnce) return;
-    const step = Math.min(520, 3600 / lines.length); // a long letter does not keep anyone waiting
-    lines.forEach((el, i) => wait(360 + i * step, () => el.classList.add('shown')));
+    letter.show(atOnce);
   }
 
   function closeLetter(silent) {
-    letterTimers.forEach(clearTimeout);
-    letterTimers = [];
+    letter.close();
     const wasOpen = $('letterOverlay').classList.contains('open');
     $('letterOverlay').classList.remove('open');
     $('letterStage').classList.remove('open');
@@ -334,8 +315,7 @@
     $('gateLine').textContent = broken ? WORDS.broken : 'A little night, made for';
     $('gateName').hidden = !!broken;
     $('introFrom').textContent = cfg.signoff;
-    $('envName').textContent = cfg.name;
-    writeLetter();
+    letter.write(cfg);
     body.classList.toggle('weak', speed.weak);
 
     if (preview) {

@@ -14,7 +14,7 @@
   const SWATCHES = [['r', 'Red', '#d3263f'], ['p', 'Pink', '#f573a6'], ['w', 'White', '#f7ecdb'], ['y', 'Yellow', '#f6bd2d'], ['v', 'Lavender', '#9d7cf2'],
     ['m', 'Mixed bouquet', 'conic-gradient(#d3263f 0 20%, #f573a6 0 40%, #f7ecdb 0 60%, #f6bd2d 0 80%, #9d7cf2 0)']];
   const TABS = { landing: ['Present', 1], bridge: ['Fireworks', 2], bouquet: ['Bouquet', 3], letter: ['Letter', 5] };
-  const fresh = () => ({ name: '', sender: '', date: Link.DEFAULTS.date, letter: SAMPLE, scenes: Link.SCENES.slice(), landingFlower: 'f', bouquetFlower: 'f', separate: false });
+  const fresh = () => ({ name: '', sender: '', date: Link.DEFAULTS.date, letter: SAMPLE, scenes: Link.SCENES.slice(), landingFlower: 'f', bouquetFlower: 'f', separate: false, photo: '' });
 
   let state = fresh(), code = '', codeFor = null, tab = 'landing';
   const has = (scene) => state.scenes.includes(scene);
@@ -31,6 +31,7 @@
       if (scenes.length) state.scenes = scenes;
       for (const key of ['landingFlower', 'bouquetFlower']) if (Link.FLOWERS[saved[key]]) state[key] = saved[key];
       state.separate = saved.separate === true;
+      if (/^[\w-]+$/.test(saved.photo || '')) state.photo = saved.photo;
       return true;
     } catch (_) { return false; }
   }
@@ -51,6 +52,7 @@
       date: state.date.trim() || Link.DEFAULTS.date,
       lines: Link.paragraphs(state.letter).length ? Link.paragraphs(state.letter) : Link.DEFAULTS.lines.slice(),
       scenes: state.scenes,
+      photo: state.photo,
       landingFlower: one,
       bouquetFlower: both ? state.bouquetFlower : one
     };
@@ -78,7 +80,9 @@
     $('linkOut').value = ready ? shareUrl() : '';
     $('linkOut').placeholder = state.name.trim() ? 'Your link appears here' : 'Add a name and your link appears here';
     const n = shareUrl().length;
-    $('link-info').textContent = !ready ? '' : n > 2000
+    $('link-info').textContent = !ready ? '' : state.photo && has('letter')
+      ? `${n.toLocaleString('en')} characters, because the photo is inside it. Send it to yourself first and check that it opens.`
+      : n > 2000
       ? `${n.toLocaleString('en')} characters. WhatsApp, Telegram and email carry this well, but some other apps cut very long links.`
       : `${n} characters long. Your whole letter is inside it.`;
     $('playAll').href = `${playBase}#${code}`;
@@ -213,6 +217,134 @@
   }
 
   // ------------------------------------------------------------
+  // The photo: cropped, turned grey and squeezed until it is small enough to live in the link
+  // ------------------------------------------------------------
+  const MOST = 6500; // characters the photo may add to the link
+  let source = null, zoom = 1, focusX = 0.5, focusY = 0.35, packTimer = null;
+
+  // the part of the picture that is kept, always 4 wide by 5 tall
+  function paintCrop(canvas) {
+    const g = canvas.getContext('2d');
+    const h = Math.min(source.height, source.width * 1.25) / zoom, w = h * 0.8;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(source, (source.width - w) * focusX, (source.height - h) * focusY, w, h, 0, 0, canvas.width, canvas.height);
+    const data = g.getImageData(0, 0, canvas.width, canvas.height), d = data.data;
+    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    g.putImageData(data, 0, 0);
+  }
+
+  // browsers tuck a colour profile into the file, several hundred characters that the link can do without
+  function slim(base64) {
+    const s = atob(base64);
+    if (s.startsWith('RIFF')) { // WebP: keep only the picture itself
+      for (let at = 12; at + 8 <= s.length;) {
+        let size = 0;
+        for (let i = 3; i >= 0; i--) size = size * 256 + s.charCodeAt(at + 4 + i);
+        const chunk = s.slice(at, at + 8 + size + (size & 1));
+        if (chunk.startsWith('VP8 ')) {
+          const n = chunk.length + 4;
+          return btoa('RIFF' + String.fromCharCode(n & 255, (n >> 8) & 255, (n >> 16) & 255, n >>> 24) + 'WEBP' + chunk);
+        }
+        at += chunk.length;
+      }
+      return base64;
+    }
+    let out = s.slice(0, 2), at = 2; // JPEG: drop the profile and camera notes
+    while (at + 4 <= s.length && s.charCodeAt(at) === 255 && s.charCodeAt(at + 1) !== 0xda) {
+      const marker = s.charCodeAt(at + 1), size = 2 + s.charCodeAt(at + 2) * 256 + s.charCodeAt(at + 3);
+      if (marker !== 0xe1 && marker !== 0xe2) out += s.slice(at, at + size);
+      at += size;
+    }
+    return btoa(out + s.slice(at));
+  }
+
+  function pack() {
+    const canvas = document.createElement('canvas');
+    let out = '';
+    for (const [width, quality] of [[240, 0.6], [240, 0.45], [200, 0.55], [200, 0.4], [176, 0.4], [160, 0.38], [128, 0.35], [96, 0.3]]) {
+      canvas.width = width;
+      canvas.height = width * 1.25;
+      paintCrop(canvas);
+      let url = canvas.toDataURL('image/webp', quality);
+      if (!url.startsWith('data:image/webp')) url = canvas.toDataURL('image/jpeg', quality); // iPhones
+      out = slim(url.split(',')[1]).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      if (out.length <= MOST) break;
+    }
+    state.photo = out;
+    changed();
+  }
+
+  function reframe() {
+    paintCrop($('photoThumb'));
+    clearTimeout(packTimer);
+    packTimer = setTimeout(pack, 250);
+  }
+
+  function drawPhoto() {
+    const has_ = !!state.photo;
+    $('photoThumb').hidden = !has_;
+    $('photoRemove').hidden = !has_;
+    $('zoomRow').hidden = !(has_ && source);
+    $('photoPickText').textContent = has_ ? 'Change photo' : 'Choose a photo';
+  }
+
+  // after a reload only the small copy is left, so show that
+  function showSavedPhoto() {
+    if (!state.photo) return;
+    const image = new Image();
+    image.onload = () => $('photoThumb').getContext('2d').drawImage(image, 0, 0, 200, 250);
+    image.src = Link.photoUrl(state.photo);
+  }
+
+  function forgetPhoto() {
+    clearTimeout(packTimer);
+    source = null;
+    state.photo = '';
+    $('photo').value = '';
+  }
+
+  $('photo').addEventListener('change', () => {
+    const file = $('photo').files[0];
+    if (!file) return;
+    $('photo-error').textContent = '';
+    const url = URL.createObjectURL(file), image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      source = image;
+      zoom = 1; focusX = 0.5; focusY = 0.35;
+      $('photoZoom').value = 1;
+      paintCrop($('photoThumb'));
+      pack();
+      look('letter');
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      $('photo-error').textContent = 'This file could not be opened. Try a JPG or PNG, or a screenshot of the photo.';
+    };
+    image.src = url;
+  });
+  $('photoZoom').addEventListener('input', () => { if (source) { zoom = +$('photoZoom').value; reframe(); } });
+  $('photoRemove').addEventListener('click', () => { forgetPhoto(); changed(); });
+
+  let dragAt = null;
+  $('photoThumb').addEventListener('pointerdown', (e) => {
+    if (!source) return;
+    dragAt = [e.clientX, e.clientY];
+    $('photoThumb').setPointerCapture(e.pointerId);
+  });
+  $('photoThumb').addEventListener('pointermove', (e) => {
+    if (!dragAt) return;
+    const box = $('photoThumb').getBoundingClientRect();
+    const h = Math.min(source.height, source.width * 1.25) / zoom, w = h * 0.8;
+    const move = (focus, by, shown, kept, whole) => (whole - kept > 1 ? Math.min(1, Math.max(0, focus - (by / shown) * kept / (whole - kept))) : focus);
+    focusX = move(focusX, e.clientX - dragAt[0], box.width, w, source.width);
+    focusY = move(focusY, e.clientY - dragAt[1], box.height, h, source.height);
+    dragAt = [e.clientX, e.clientY];
+    reframe();
+  });
+  for (const type of ['pointerup', 'pointercancel']) $('photoThumb').addEventListener(type, () => { dragAt = null; });
+
+  // ------------------------------------------------------------
   // Page
   // ------------------------------------------------------------
   function draw() {
@@ -229,6 +361,7 @@
     const parts = Link.paragraphs(state.letter).length, n = [...state.letter.trim()].length;
     $('letter-count').textContent = `${n.toLocaleString('en')} character${n === 1 ? '' : 's'}, ${parts} paragraph${parts === 1 ? '' : 's'}`;
     $('useSample').hidden = state.letter === SAMPLE;
+    drawPhoto();
     for (const box of document.querySelectorAll('[name="scene"]')) box.checked = has(box.value);
     drawTabs();
   }
@@ -290,6 +423,7 @@
       return;
     }
     state = fresh();
+    forgetPhoto();
     try { localStorage.removeItem(DRAFT); } catch (_) {}
     $('draftNote').hidden = true;
     fill();
@@ -333,5 +467,6 @@
 
   $('draftNote').hidden = !restore();
   fill();
+  showSavedPhoto();
   build();
 })();

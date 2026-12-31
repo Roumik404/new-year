@@ -91,6 +91,19 @@
         </div>
         <p id="letter-error" class="error" role="alert"></p>
       </div>
+      <div class="field photo-field">
+        <label for="photo">Their photo <span class="optional">(optional)</span></label>
+        <div class="photo-row">
+          <canvas id="photoThumb" width="200" height="250" role="img" aria-label="The chosen photo. Drag to move it." hidden></canvas>
+          <div class="photo-tools">
+            <label class="btn photo-pick"><span id="photoPickText">Choose a photo</span><input id="photo" type="file" accept="image/*" /></label>
+            <label id="zoomRow" class="zoom-row" hidden>Zoom <input id="photoZoom" type="range" min="1" max="3" step="0.05" value="1" /></label>
+            <button id="photoRemove" type="button" class="link-btn" hidden>Remove photo</button>
+          </div>
+        </div>
+        <p id="photo-hint" class="hint">It appears on the letter, in gold. A face close up works best.</p>
+        <p id="photo-error" class="error" role="alert"></p>
+      </div>
       <div class="field short">
         <label for="date">Date on the letter</label>
         <input id="date" type="text" maxlength="40" />

@@ -3,6 +3,7 @@
  *
  * New links:  /g#<payload>A   plain        (short messages)
  *             /g#<payload>B   deflate-raw  (longer messages)
+ *             /g#<photo>~<payload>A|B      with a small grey photo in front
  * The last letter is the format version. It is a letter on purpose: chat apps drop a trailing "-" or "_".
  * Old links:  greeting.html#data=<base64 JSON>
  */
@@ -27,7 +28,8 @@ window.GreetingLink = (function () {
     ],
     scenes: SCENES.slice(),
     landingFlower: 'f',
-    bouquetFlower: 'f'
+    bouquetFlower: 'f',
+    photo: ''
   };
 
   const defaults = () => Object.assign({}, DEFAULTS, { lines: DEFAULTS.lines.slice(), scenes: SCENES.slice() });
@@ -170,6 +172,9 @@ window.GreetingLink = (function () {
     return cfg;
   }
 
+  // the photo travels as it is (already compressed), so it is not packed a second time
+  const photoUrl = (code) => `data:image/${code.startsWith('UklG') ? 'webp' : 'jpeg'};base64,${code.replace(/-/g, '+').replace(/_/g, '/')}`;
+
   async function encode(cfg) {
     const plain = new TextEncoder().encode(swapIndic(toText(cfg)));
     const packed = await deflate(plain);
@@ -178,7 +183,8 @@ window.GreetingLink = (function () {
     const bytes = new Uint8Array(body.length + 1);
     bytes.set(body);
     bytes[body.length] = checksum(body); // catches links that were cut while being copied
-    return toBase64Url(bytes) + (usePacked ? 'B' : 'A');
+    const photo = cfg.photo && cfg.scenes.includes('letter') ? cfg.photo + '~' : '';
+    return photo + toBase64Url(bytes) + (usePacked ? 'B' : 'A');
   }
 
   function decodeOld(encoded) {
@@ -200,14 +206,16 @@ window.GreetingLink = (function () {
       if (old) return decodeOld(old[1]);
       const code = hash.split('&')[0];
       if (!code || code.includes('=') || code === 'gift') return null;
-      const [, payload, version] = code.match(/^([\w-]+)([AB])$/);
+      const [, photo, payload, version] = code.match(/^(?:([\w-]+)~)?([\w-]+)([AB])$/);
       const bytes = fromBase64(payload), body = bytes.slice(0, -1);
       if (checksum(body) !== bytes[bytes.length - 1]) throw new Error('Link is damaged');
-      return fromText(swapIndic(new TextDecoder().decode(version === 'B' ? inflate(body) : body)));
+      const cfg = fromText(swapIndic(new TextDecoder().decode(version === 'B' ? inflate(body) : body)));
+      cfg.photo = photo || '';
+      return cfg;
     } catch (_) {
       return { broken: true };
     }
   }
 
-  return { SCENES, FLOWERS, DEFAULTS, defaults, signoff, paragraphs, encode, decode, inflate };
+  return { SCENES, FLOWERS, DEFAULTS, defaults, signoff, paragraphs, photoUrl, encode, decode, inflate };
 })();
