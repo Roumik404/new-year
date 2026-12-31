@@ -428,6 +428,7 @@
 
   let timer = null;
   function changed() {
+    $('shareNote').textContent = ''; // about the previous version
     keep();
     draw();
     clearTimeout(timer);
