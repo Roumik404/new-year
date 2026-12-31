@@ -5,7 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a1630" />
   <title>New Year 2027: make someone a little night</title>
-  <meta name="description" content="A flight over the Hooghly, fireworks, a bouquet and a letter, all inside one link you can send." />
+  <meta name="description" content="A flight over the Hooghly, fireworks, a bouquet and a letter, all from one short link you can send." />
+
+  <!-- Written here, not in the other files, because it must work when those files do not arrive -->
+  <style>
+    body { background: #0a1630; }
+    #lost { display: none; position: fixed; inset: auto 0 0; z-index: 90; padding: 18px 20px; text-align: center; background: #2b1408; color: #fff0dc; font: 500 16px/1.5 system-ui, sans-serif; }
+    #lost button { min-height: 44px; margin-left: 10px; padding: 8px 22px; border: 1px solid #ffd782; border-radius: 99px; background: #0a1224; color: #fff0c8; font: inherit; cursor: pointer; }
+    .missing #lost { display: block; }
+  </style>
+  <script>
+    // On a weak signal a file can fail to load. Say so and offer a retry, instead of a form that does nothing.
+    addEventListener('error', function (e) {
+      var t = e.target;
+      if (t.tagName === 'SCRIPT' || (t.rel === 'stylesheet' && t.id !== 'fonts')) document.documentElement.classList.add('missing');
+    }, true);
+  </script>
+
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,12 +32,13 @@
 </head>
 <body>
   <div class="sky night-sky" aria-hidden="true"></div>
+  <p id="lost" role="alert">Part of this page did not load. Check your internet. <button type="button" onclick="location.reload()">Try again</button></p>
 
   <header class="top">
     <div class="top-picture" aria-hidden="true"></div>
     <div class="top-words">
       <h1>Make someone a little night</h1>
-      <p>A flight over the Hooghly, fireworks, a bouquet and a letter. It all travels inside one link.</p>
+      <p>A flight over the Hooghly, fireworks, a bouquet and a letter. It all opens from one short link.</p>
       <a id="sampleLink" class="btn" href="greeting.html" target="_blank" rel="noopener">See a sample</a>
     </div>
   </header>
@@ -123,6 +140,7 @@
         <label for="linkOut">Your link</label>
         <input id="linkOut" type="text" readonly aria-describedby="link-info" />
         <p id="link-info" class="hint" aria-live="polite"></p>
+        <button id="retryLink" type="button" class="link-btn" hidden>Try again</button>
       </div>
       <div class="actions">
         <button id="copyBtn" type="button" class="btn primary">Copy link</button>

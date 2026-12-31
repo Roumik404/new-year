@@ -40,7 +40,7 @@
   }
 
   // ------------------------------------------------------------
-  // The link
+  // The greeting as one long code
   // ------------------------------------------------------------
   function config() {
     // with a single choice, whichever flower is on screen uses it
@@ -58,55 +58,87 @@
     };
   }
 
-  const local = location.protocol === 'file:' || /^(localhost|127\.|\[::1\])/.test(location.hostname);
-  const shareBase = local ? LIVE + 'g' : new URL('g', location.href).href;
-  const playBase = new URL('greeting.html', location.href).href;
-  // Short links: the greeting is kept on the site, and the link carries only its number.
-  const api = local ? LIVE + 'api/greeting' : new URL('api/greeting', location.href).href;
-  const ids = new Map(), asking = new Map(); // long code -> short id ('' = could not be made)
-  let shortTimer = null;
-  function shorten(long) {
-    if (ids.get(long)) return Promise.resolve();
-    if (!asking.has(long)) {
-      asking.set(long, fetch(api, { method: 'POST', body: long, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined })
-        .then((r) => (r.ok ? r.text() : ''))
-        .catch(() => '')
-        .then((id) => {
-          ids.set(long, /^[0-9a-f]{16}$/.test(id) ? id : '');
-          asking.delete(long);
-          if (long === code) showLink();
-        }));
-    }
-    return asking.get(long);
-  }
-  const shareUrl = () => (ids.get(code) ? `${shareBase}#s.${ids.get(code)}` : `${shareBase}#${code}`);
-
   let turn = 0;
   async function build() {
-    const mine = ++turn, cfg = config(), next = await Link.encode(cfg);
+    const mine = ++turn, now = JSON.stringify(state), next = await Link.encode(config());
     if (mine !== turn) return; // something newer is on its way
     code = next;
-    codeFor = JSON.stringify(state);
+    codeFor = now;
     showLink();
     showPreview();
   }
-  // make sure the link matches the page before it leaves
-  const settled = async () => {
-    if (codeFor !== JSON.stringify(state)) await build();
-    await shorten(code);
-  };
+
+  // ------------------------------------------------------------
+  // The short link: the greeting is kept on the site, and the link carries only its number.
+  // Chat apps cut long links, so a long one is never handed out, not even when the site does not answer.
+  // ------------------------------------------------------------
+  const SHORT = 100;
+  const NO_LINK = 'The short link could not be made. Check your internet, then try again. Your greeting is safe on this page.';
+  const local = location.protocol === 'file:' || /^(localhost|127\.|\[::1\])/.test(location.hostname);
+  const shareBase = local ? LIVE + 'g' : new URL('g', location.href).href;
+  const playBase = new URL('greeting.html', location.href).href;
+  const api = local ? LIVE + 'api/greeting' : new URL('api/greeting', location.href).href;
+  const ids = new Map(), asking = new Map(), failed = new Set(); // all by long code
+  let shortTimer = null;
+
+  // the link to send, or '' while there is none
+  function shareUrl() {
+    const own = `${shareBase}#${code}`;
+    if (own.length < SHORT) return own; // names and the sample letter fit in the link itself
+    return ids.has(code) ? `${shareBase}#s.${ids.get(code)}` : '';
+  }
+
+  async function store(long) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const r = await fetch(api, { method: 'POST', body: long, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+        const id = r.ok ? await r.text() : '';
+        if (/^[0-9a-f]{16}$/.test(id)) return id;
+      } catch (_) { /* weak signal */ }
+      if (attempt < 3) await new Promise((ok) => setTimeout(ok, 1500));
+    }
+    return '';
+  }
+
+  function shorten(long) {
+    if (!asking.has(long)) {
+      failed.delete(long);
+      asking.set(long, store(long).then((id) => {
+        if (id) ids.set(long, id); else failed.add(long);
+        asking.delete(long);
+        if (long === code) showLink();
+      }));
+      showLink();
+    }
+    return asking.get(long);
+  }
 
   function showLink() {
-    const ready = !problem(), waiting = ready && !ids.has(code);
+    const name = !!state.name.trim(), ready = !problem(), url = ready ? shareUrl() : '';
+    const stuck = ready && !url && failed.has(code);
     clearTimeout(shortTimer);
-    if (waiting) shortTimer = setTimeout(shorten, 900, code); // wait until the typing stops
-    $('linkOut').value = ready && !waiting ? shareUrl() : '';
-    $('linkOut').placeholder = waiting ? 'Making your short link\u2026' : state.name.trim() ? 'Your link appears here' : 'Add a name and your link appears here';
-    $('link-info').textContent = !ready || waiting ? '' : ids.get(code)
-      ? 'A short link, ready to send.'
-      : `The short link could not be made, so this one has ${shareUrl().length.toLocaleString('en')} characters and some apps will cut it. Check your internet, then tap Copy link to try again.`;
-    $('playAll').href = `${playBase}#${code}`;
+    if (ready && !url && !stuck && !asking.has(code)) shortTimer = setTimeout(shorten, 900, code); // wait until the typing stops
+    $('linkOut').value = url;
+    $('linkOut').placeholder = stuck ? 'No link yet' : ready ? 'Making your short link\u2026' : name ? 'Your link appears here' : 'Add a name and your link appears here';
+    $('link-info').textContent = url ? `${url.length} characters, short enough for any chat app.` : stuck ? NO_LINK : '';
+    $('retryLink').hidden = !stuck;
+    if (url) $('playAll').href = url; else $('playAll').removeAttribute('href');
   }
+
+  // true once there is a link that matches the page; otherwise it has told the visitor why not
+  async function linkReady() {
+    if (explain()) return false;
+    if (codeFor !== JSON.stringify(state)) await build();
+    if (!shareUrl()) {
+      $('shareNote').textContent = 'Making your short link\u2026';
+      await shorten(code);
+    }
+    $('shareNote').textContent = shareUrl() ? '' : NO_LINK;
+    return !!shareUrl();
+  }
+
+  $('retryLink').addEventListener('click', () => shorten(code));
+  window.addEventListener('online', () => { if (failed.has(code)) shorten(code); });
 
   // ------------------------------------------------------------
   // Checks, in plain words
@@ -127,7 +159,8 @@
   }
 
   // ------------------------------------------------------------
-  // Preview: the real greeting in a small phone, told what to show through its address
+  // Preview: the real greeting in a small phone, told what to show through its address.
+  // That address is long, but it never leaves this page.
   // ------------------------------------------------------------
   let shown = '';
   function showPreview() {
@@ -161,6 +194,13 @@
       return b;
     }));
   }
+
+  // plays the link that will be sent, so what you see is what they get
+  $('playAll').addEventListener('click', async (e) => {
+    if ($('playAll').href) return;
+    e.preventDefault();
+    if (await linkReady()) $('shareNote').textContent = 'Your link is ready. Tap \u201cPlay it from the start\u201d again.';
+  });
 
   // ------------------------------------------------------------
   // Flower cards
@@ -237,9 +277,9 @@
   }
 
   // ------------------------------------------------------------
-  // The photo: cropped, turned grey and squeezed until it is small enough to live in the link
+  // The photo: cropped, turned grey and squeezed until it travels quickly on a slow phone
   // ------------------------------------------------------------
-  const MOST = 6500; // characters the photo may add to the link
+  const MOST = 24000; // characters, about 18 KB. The site accepts 60000 for the whole greeting.
   let source = null, zoom = 1, focusX = 0.5, focusY = 0.35, packTimer = null;
 
   // the part of the picture that is kept, always 4 wide by 5 tall
@@ -253,7 +293,7 @@
     g.putImageData(data, 0, 0);
   }
 
-  // browsers tuck a colour profile into the file, several hundred characters that the link can do without
+  // browsers tuck a colour profile into the file, which a grey photo can do without
   function slim(base64) {
     const s = atob(base64);
     if (s.startsWith('RIFF')) { // WebP: keep only the picture itself
@@ -281,7 +321,7 @@
   function pack() {
     const canvas = document.createElement('canvas');
     let out = '';
-    for (const [width, quality] of [[240, 0.6], [240, 0.45], [200, 0.55], [200, 0.4], [176, 0.4], [160, 0.38], [128, 0.35], [96, 0.3]]) {
+    for (const [width, quality] of [[480, 0.7], [480, 0.5], [400, 0.5], [320, 0.5], [240, 0.45], [160, 0.38], [96, 0.3]]) {
       canvas.width = width;
       canvas.height = width * 1.25;
       paintCrop(canvas);
@@ -450,6 +490,9 @@
     build();
   });
 
+  // ------------------------------------------------------------
+  // Copy and share
+  // ------------------------------------------------------------
   function say(button, text, note) {
     const was = button.dataset.label || (button.dataset.label = button.textContent);
     button.textContent = text;
@@ -465,14 +508,12 @@
     }
   }
   $('copyBtn').addEventListener('click', async () => {
-    if (explain()) return;
-    await settled();
+    if (!await linkReady()) return;
     if (await copy()) say($('copyBtn'), 'Copied', `Send it to ${state.name.trim()} whenever you like.`);
     else say($('copyBtn'), 'Copy link', 'Your browser blocked copying. The link is selected, so press and hold to copy it.');
   });
   $('shareBtn').addEventListener('click', async () => {
-    if (explain()) return;
-    await settled();
+    if (!await linkReady()) return;
     if (navigator.share) {
       try { await navigator.share({ title: 'Happy New Year 2027', text: `${state.name.trim()}, someone made you a little night.`, url: shareUrl() }); $('shareNote').textContent = 'Sent on its way.'; } catch (e) {
         if (e.name !== 'AbortError') { await copy(); say($('shareBtn'), 'Copied', 'Sharing did not open, so the link was copied for you.'); }

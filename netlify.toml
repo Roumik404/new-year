@@ -1,0 +1,8 @@
+# Short links need the function in netlify/functions. Dragging a folder onto Netlify never builds it:
+# deploy from GitHub (a push to main) or with "npx netlify-cli deploy --prod".
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22" # @netlify/blobs needs 22.12 or newer

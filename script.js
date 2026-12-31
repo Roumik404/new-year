@@ -14,6 +14,9 @@
     finished: 'Happy New Year',                     // when nothing comes after the fireworks
     flowerGift: 'A little gift for you',
     letterGift: 'A letter for you',
+    invite: 'A little night, made for',
+    fetching: 'Your night is on its way\u2026',
+    unreachable: 'Your night could not reach you. Check your internet, then try again.',
     broken: 'This link was cut short on its way to you. Please ask for it again. Until then, here is a little night.'
   };
   const SAMPLE = { name: 'Titli', sender: 'Rik' };  // shown when the page is opened without a link
@@ -255,9 +258,9 @@
   // ============================================================
   // BUTTONS
   // ============================================================
-  $('gateBtn').addEventListener('click', () => go(first));
+  $('gateBtn').addEventListener('click', () => gateAction && gateAction());
   $('startBtn').addEventListener('click', openPresent);
-  $('introCanvas').addEventListener('click', () => (scene === 'gate' ? go(first) : openPresent()));
+  $('introCanvas').addEventListener('click', () => (scene === 'gate' ? gateAction && gateAction() : openPresent()));
   $('giftPrompt').addEventListener('click', () => go(after('bridge')));
   $('nextBtn').addEventListener('click', next);
   $('backBtn').addEventListener('click', () => go(before(scene), true));
@@ -278,26 +281,52 @@
   });
 
   // ============================================================
-  // BEGIN. Runs again if the link in the address bar changes (the form preview works this way).
+  // THE GATE: an invitation, a short wait, or a problem with a way out
   // ============================================================
-  let first = 'landing', painted = '';
+  let gateAction = null;
+  function setGate(line, name, button, action) {
+    $('gateLine').textContent = line;
+    $('gateName').textContent = name;
+    $('gateName').hidden = !name;
+    $('gateBtn').textContent = button;
+    $('gateBtn').hidden = !button;
+    $('gateHint').hidden = action !== start;
+    gateAction = action;
+  }
+  const start = () => go(first);
 
-  // a short link holds only a number, so fetch the greeting that belongs to it
+  // A short link holds only a number, so fetch the greeting that belongs to it.
+  // An unknown number reads as a broken link. No answer at all throws, so the visitor can try again.
   async function fetchGreeting(id) {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 1; ; attempt++) {
       try {
-        const r = await fetch(`api/greeting?id=${id}`);
+        const r = await fetch(`/api/greeting?id=${id}`, { signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
         if (r.ok) return await r.text();
-        if (r.status === 404) break;
-      } catch (_) { /* weak signal: try again */ }
-      await new Promise((ok) => setTimeout(ok, 1500));
+        if (r.status === 404) return 'missing';
+        throw new Error(`The site answered ${r.status}`);
+      } catch (error) {
+        if (attempt === 3) throw error;
+        await new Promise((ok) => setTimeout(ok, 1500));
+      }
     }
-    return 'missing'; // reads as a broken link
   }
 
+  // ============================================================
+  // BEGIN. Runs again if the link in the address bar changes (the form preview works this way).
+  // ============================================================
+  let first = 'landing', painted = '', turn = 0;
+
   async function begin() {
-    const hash = location.hash.slice(1), short = hash.match(/^s\.([0-9a-f]{16})/);
-    const read = Link.decode(short ? await fetchGreeting(short[1]) : hash), broken = read && read.broken;
+    const mine = ++turn, hash = location.hash.slice(1), short = hash.match(/^s\.([0-9a-f]{16})/);
+    let code = hash;
+    if (short) {
+      setGate(WORDS.fetching, '', '', null);
+      go('gate');
+      try { code = await fetchGreeting(short[1]); } catch (_) { code = null; }
+      if (mine !== turn) return; // another link was opened meanwhile
+      if (code === null) { setGate(WORDS.unreachable, '', 'Try again', begin); return; }
+    }
+    const read = Link.decode(code), broken = read && read.broken;
     cfg = read && !broken ? read : Object.assign(Link.defaults(), broken ? {} : SAMPLE);
     if (cfg.signoff === undefined) cfg.signoff = Link.signoff(cfg.sender);
     order = cfg.scenes.filter((s) => !(broken && s === 'letter')); // never show a letter nobody wrote
@@ -324,9 +353,7 @@
     $('letterIcon').toggleAttribute('hidden', !toLetter);
     $('giftLabel').textContent = toLetter ? WORDS.letterGift : WORDS.flowerGift;
     $('nextBtn').hidden = !after('bouquet');
-    $('introName').textContent = $('gateName').textContent = cfg.name;
-    $('gateLine').textContent = broken ? WORDS.broken : 'A little night, made for';
-    $('gateName').hidden = !!broken;
+    $('introName').textContent = cfg.name;
     $('introFrom').textContent = cfg.signoff;
     letter.write(cfg);
     body.classList.toggle('weak', speed.weak);
@@ -338,7 +365,9 @@
       return;
     }
     audio.preload(['button', ...order.flatMap((s) => SOUNDS[s])]);
-    go(first === 'landing' && !broken ? 'landing' : 'gate');
+    if (first === 'landing' && !broken) { go('landing'); return; }
+    setGate(broken ? WORDS.broken : WORDS.invite, broken ? '' : cfg.name, 'Tap to begin', start);
+    go('gate');
   }
 
   window.addEventListener('hashchange', begin);
