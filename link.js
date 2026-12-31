@@ -1,10 +1,15 @@
 /*
- * Everything about a greeting lives inside its link. No database.
+ * A greeting as one code, and the short links that point to it.
  *
- * New links:  /g#<payload>A   plain        (short messages)
- *             /g#<payload>B   deflate-raw  (longer messages)
- *             /g#<photo>~<payload>A|B      with a small grey photo in front
+ * The code:   <payload>A            plain        (short messages)
+ *             <payload>B            deflate-raw  (longer messages)
+ *             <photo>~<payload>A|B  with a small grey photo in front
  * The last letter is the format version. It is a letter on purpose: chat apps drop a trailing "-" or "_".
+ *
+ * The links:  /g#<code>             a tiny greeting fits in the link itself
+ *             /g#s.<id>             kept on this Netlify site (netlify/functions/greeting.mjs)
+ *             /g#x.<key>.<id>       kept on dpaste.com, encrypted. Used when the site has no function,
+ *                                   which is always the case after dragging the folder onto Netlify.
  * Old links:  greeting.html#data=<base64 JSON>
  */
 window.GreetingLink = (function () {
@@ -217,5 +222,61 @@ window.GreetingLink = (function () {
     }
   }
 
-  return { SCENES, FLOWERS, DEFAULTS, defaults, signoff, paragraphs, photoUrl, encode, decode, inflate };
+  // ------------------------------------------------------------
+  // Short links: the code is kept somewhere else, and the link carries only where to find it
+  // ------------------------------------------------------------
+  const SPARE = 'https://dpaste.com/';
+  const REF = /^(?:s\.[0-9a-f]{16}|x\.[\w-]{22}\.\w{9,})/;
+  let siteKeeps = true; // until the site says it has no such function
+
+  const limit = (ms) => (AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
+  async function threeTries(work) { // for a weak signal
+    for (let n = 1; ; n++) {
+      try { return await work(); } catch (error) {
+        if (n === 3) throw error;
+        await new Promise((ok) => setTimeout(ok, 1500));
+      }
+    }
+  }
+
+  async function keepOnSite(code, api) {
+    const r = await fetch(api, { method: 'POST', body: code, signal: limit(15000) });
+    const id = r.ok ? await r.text() : '';
+    if (r.status === 404) siteKeeps = false;
+    if (!/^[0-9a-f]{16}$/.test(id)) throw new Error(`The site answered ${r.status}`);
+    return 's.' + id;
+  }
+
+  // Strangers run this one, so it only ever sees locked text. The key stays in the link.
+  // Every greeting gets a new key, so a fixed starting value (iv) is safe.
+  const LOCK = { name: 'AES-GCM', iv: new Uint8Array(12) };
+  const lockKey = (raw, use) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, [use]);
+
+  async function keepOnSpare(code) {
+    const key = crypto.getRandomValues(new Uint8Array(16));
+    const locked = await crypto.subtle.encrypt(LOCK, await lockKey(key, 'encrypt'), new TextEncoder().encode(code));
+    const content = toBase64Url(new Uint8Array(locked));
+    const r = await fetch(SPARE + 'api/v2/', { method: 'POST', body: new URLSearchParams({ content, expiry_days: 365 }), signal: limit(20000) });
+    const found = r.ok && (await r.text()).trim().match(/^https:\/\/dpaste\.com\/(\w{9,})$/);
+    if (!found) throw new Error(`The spare store answered ${r.status}`);
+    return `x.${toBase64Url(key)}.${found[1]}`;
+  }
+
+  // resolves to the short part of a link, or throws when nothing answers
+  const save = (code, api) => threeTries(() => (siteKeeps ? keepOnSite(code, api).catch(() => keepOnSpare(code)) : keepOnSpare(code)));
+
+  // resolves to the code, or to 'missing' (which reads as a broken link), or throws when nothing answers
+  const load = (ref, api) => threeTries(async () => {
+    const [kind, first, id] = ref.match(REF)[0].split('.');
+    const r = await fetch(kind === 's' ? `${api}?id=${first}` : `${SPARE}${id}.txt`, { signal: limit(20000) });
+    if (r.status === 404) return 'missing';
+    if (!r.ok) throw new Error(`The store answered ${r.status}`);
+    const text = (await r.text()).trim();
+    if (kind === 's') return text;
+    try {
+      return new TextDecoder().decode(await crypto.subtle.decrypt(LOCK, await lockKey(fromBase64(first), 'decrypt'), fromBase64(text)));
+    } catch (_) { return 'missing'; } // the key in the link is damaged
+  });
+
+  return { SCENES, FLOWERS, DEFAULTS, defaults, signoff, paragraphs, photoUrl, encode, decode, inflate, REF, save, load };
 })();

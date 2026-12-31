@@ -1,5 +1,5 @@
-# Short links need the function in netlify/functions. Dragging a folder onto Netlify never builds it:
-# deploy from GitHub (a push to main) or with "npx netlify-cli deploy --prod".
+# The function in netlify/functions is built only when deploying from GitHub or with "npx netlify-cli deploy --prod".
+# After dragging the folder it is missing, and link.js keeps greetings on its spare store instead.
 [build]
   publish = "."
   functions = "netlify/functions"

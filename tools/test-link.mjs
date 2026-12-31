@@ -73,4 +73,20 @@ const good = await L.encode({ ...L.defaults(), lines: long.en.split('\n') });
 for (const n of [1, 2, 5, 40, 300]) assert.equal(L.decode(good.slice(0, -n)).broken, true, `cut by ${n}`);
 assert.equal(L.decode(''), null);
 assert.equal(L.decode('#gift'), null);
+
+// short links: a site without the function falls back to the encrypted store, and a damaged key is noticed
+const realFetch = globalThis.fetch, kept = {};
+globalThis.fetch = async (url, how = {}) => {
+  if (String(url).startsWith('/api')) return new Response('', { status: 404 });
+  if (how.method !== 'POST') return new Response(kept[url] || '', { status: kept[url] ? 200 : 404 });
+  kept['https://dpaste.com/ABCD23456.txt'] = how.body.get('content') + '\n';
+  return new Response('https://dpaste.com/ABCD23456\n', { status: 201 });
+};
+const ref = await L.save(good, '/api/greeting');
+assert.match(ref, /^x\.[\w-]{22}\.ABCD23456$/);
+assert.ok(L.REF.test(ref) && !L.REF.test(ref.slice(0, -1)) && !L.REF.test(good));
+assert.ok(!Object.values(kept)[0].includes(good.slice(0, 40)), 'only locked text leaves the phone');
+assert.equal(await L.load(ref, '/api/greeting'), good);
+assert.equal(await L.load(ref.replace(/^x\../, (m) => 'x.' + (m[2] === 'A' ? 'B' : 'A')), '/api/greeting'), 'missing');
+globalThis.fetch = realFetch;
 console.log('All link checks passed.');

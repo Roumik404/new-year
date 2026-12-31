@@ -69,7 +69,7 @@
   }
 
   // ------------------------------------------------------------
-  // The short link: the greeting is kept on the site, and the link carries only its number.
+  // The short link: the greeting is kept online (see link.js), and the link only says where.
   // Chat apps cut long links, so a long one is never handed out, not even when the site does not answer.
   // ------------------------------------------------------------
   const SHORT = 100;
@@ -78,33 +78,20 @@
   const shareBase = local ? LIVE + 'g' : new URL('g', location.href).href;
   const playBase = new URL('greeting.html', location.href).href;
   const api = local ? LIVE + 'api/greeting' : new URL('api/greeting', location.href).href;
-  const ids = new Map(), asking = new Map(), failed = new Set(); // all by long code
+  const ids = new Map(), asking = new Map(), failed = new Set(); // short parts, requests and failures, by long code
   let shortTimer = null;
 
   // the link to send, or '' while there is none
   function shareUrl() {
     const own = `${shareBase}#${code}`;
     if (own.length < SHORT) return own; // names and the sample letter fit in the link itself
-    return ids.has(code) ? `${shareBase}#s.${ids.get(code)}` : '';
-  }
-
-  async function store(long) {
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        const r = await fetch(api, { method: 'POST', body: long, signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
-        const id = r.ok ? await r.text() : '';
-        if (/^[0-9a-f]{16}$/.test(id)) return id;
-      } catch (_) { /* weak signal */ }
-      if (attempt < 3) await new Promise((ok) => setTimeout(ok, 1500));
-    }
-    return '';
+    return ids.has(code) ? `${shareBase}#${ids.get(code)}` : '';
   }
 
   function shorten(long) {
     if (!asking.has(long)) {
       failed.delete(long);
-      asking.set(long, store(long).then((id) => {
-        if (id) ids.set(long, id); else failed.add(long);
+      asking.set(long, Link.save(long, api).then((id) => { ids.set(long, id); }, () => { failed.add(long); }).then(() => {
         asking.delete(long);
         if (long === code) showLink();
       }));
@@ -117,7 +104,7 @@
     const name = !!state.name.trim(), ready = !problem(), url = ready ? shareUrl() : '';
     const stuck = ready && !url && failed.has(code);
     clearTimeout(shortTimer);
-    if (ready && !url && !stuck && !asking.has(code)) shortTimer = setTimeout(shorten, 900, code); // wait until the typing stops
+    if (ready && !url && !stuck && !asking.has(code)) shortTimer = setTimeout(shorten, 2000, code); // wait until the typing stops
     $('linkOut').value = url;
     $('linkOut').placeholder = stuck ? 'No link yet' : ready ? 'Making your short link\u2026' : name ? 'Your link appears here' : 'Add a name and your link appears here';
     $('link-info').textContent = url ? `${url.length} characters, short enough for any chat app.` : stuck ? NO_LINK : '';

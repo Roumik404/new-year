@@ -295,34 +295,18 @@
   }
   const start = () => go(first);
 
-  // A short link holds only a number, so fetch the greeting that belongs to it.
-  // An unknown number reads as a broken link. No answer at all throws, so the visitor can try again.
-  async function fetchGreeting(id) {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        const r = await fetch(`/api/greeting?id=${id}`, { signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
-        if (r.ok) return await r.text();
-        if (r.status === 404) return 'missing';
-        throw new Error(`The site answered ${r.status}`);
-      } catch (error) {
-        if (attempt === 3) throw error;
-        await new Promise((ok) => setTimeout(ok, 1500));
-      }
-    }
-  }
-
   // ============================================================
   // BEGIN. Runs again if the link in the address bar changes (the form preview works this way).
   // ============================================================
   let first = 'landing', painted = '', turn = 0;
 
   async function begin() {
-    const mine = ++turn, hash = location.hash.slice(1), short = hash.match(/^s\.([0-9a-f]{16})/);
+    const mine = ++turn, hash = location.hash.slice(1), short = Link.REF.test(hash); // the greeting itself is kept elsewhere
     let code = hash;
     if (short) {
       setGate(WORDS.fetching, '', '', null);
       go('gate');
-      try { code = await fetchGreeting(short[1]); } catch (_) { code = null; }
+      try { code = await Link.load(hash, '/api/greeting'); } catch (_) { code = null; }
       if (mine !== turn) return; // another link was opened meanwhile
       if (code === null) { setGate(WORDS.unreachable, '', 'Try again', begin); return; }
     }
